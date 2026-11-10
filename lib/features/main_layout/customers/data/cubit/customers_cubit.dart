@@ -14,9 +14,10 @@ class CustomersCubit extends Cubit<CustomersState> {
     loadCustomers();
   }
 
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
-  _customersSubscription;
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _groupsSubscription;
+  StreamSubscription<QuerySnapshot>? _customersSubscription;
+  StreamSubscription<QuerySnapshot>? _groupsSubscription;
+
+  static const String otherGroupFilterId = '__other__';
 
   final List<String> _filters = const [
     'All',
@@ -30,29 +31,72 @@ class CustomersCubit extends Cubit<CustomersState> {
     await _customersSubscription?.cancel();
     await _groupsSubscription?.cancel();
 
+    if (isClosed) return;
+
     emit(state.copyWith(isLoading: true, errorMessage: ''));
 
     try {
       _customersSubscription =
           TaqseetFirestoreServices.recordsStream(type: 'customer').listen(
             (snapshot) {
-              final List<CustomerModel> customers = [];
+              if (isClosed) return;
+
+              final activeCustomers = <CustomerModel>[];
+              final archivedCustomers = <CustomerModel>[];
+
               for (final document in snapshot.docs) {
                 final customer = CustomerModel.fromMap(
-                  document.data(),
+                  document.data() as Map<String, dynamic>,
                   documentId: document.id,
                 );
-                final updatedCustomer = PaymentStatusHelper.updateCustomer(
+
+                var updatedCustomer = PaymentStatusHelper.updateCustomer(
                   customer,
                 );
-                customers.add(updatedCustomer);
+
+                if (updatedCustomer.isCompleted &&
+                    !updatedCustomer.isArchived) {
+                  updatedCustomer = updatedCustomer.copyWith(
+                    isArchived: true,
+                    archivedAt: DateTime.now(),
+                    archiveReason: 'completed',
+                  );
+                }
+
+                if (!updatedCustomer.isCompleted &&
+                    updatedCustomer.isArchived &&
+                    updatedCustomer.archiveReason == 'completed') {
+                  updatedCustomer = updatedCustomer.copyWith(
+                    isArchived: false,
+                    archiveReason: '',
+                    clearArchivedAt: true,
+                  );
+                }
+
                 if (_statusNeedsUpdate(customer, updatedCustomer)) {
-                  _saveUpdatedCustomerStatus(updatedCustomer);
+                  unawaited(_saveUpdatedCustomerStatus(updatedCustomer));
+                }
+
+                if (updatedCustomer.isArchived) {
+                  archivedCustomers.add(updatedCustomer);
+                } else {
+                  activeCustomers.add(updatedCustomer);
                 }
               }
-              _emitFilteredCustomers(customers);
+
+              archivedCustomers.sort(
+                (a, b) => a.customerName.compareTo(b.customerName),
+              );
+
+              emit(state.copyWith(archivedCustomers: archivedCustomers));
+
+              _emitFilteredCustomers(activeCustomers);
             },
             onError: (error) {
+              if (isClosed) return;
+
+              debugPrint('Load customers error: $error');
+
               emit(
                 state.copyWith(
                   isLoading: false,
@@ -61,25 +105,46 @@ class CustomersCubit extends Cubit<CustomersState> {
               );
             },
           );
+
       _groupsSubscription =
           TaqseetFirestoreServices.recordsStream(type: 'group').listen(
             (snapshot) {
+              if (isClosed) return;
+
               final groups = <GroupModel>[];
+
               for (final document in snapshot.docs) {
+                // Other is a system group. Its Firebase document ID is not
+                // used as the local filter ID.
+                if (document.id == 'system_other_group') continue;
+
                 groups.add(
-                  GroupModel.fromMap(document.data(), id: document.id),
+                  GroupModel.fromMap(
+                    document.data() as Map<String, dynamic>,
+                    id: document.id,
+                  ),
                 );
               }
-              if (isClosed) return;
+
               emit(state.copyWith(groups: groups));
-              _emitFilteredCustomers(state.allCustomers);
+
+              _emitFilteredCustomers(
+                state.allCustomers,
+                archivedCustomers: state.archivedCustomers,
+              );
             },
             onError: (error) {
               if (isClosed) return;
+
+              debugPrint('Load groups error: $error');
               emit(state.copyWith(groups: []));
             },
           );
     } catch (error) {
+      if (isClosed) return;
+
+      debugPrint('CustomersCubit load error: $error');
+
       emit(
         state.copyWith(
           isLoading: false,
@@ -89,34 +154,105 @@ class CustomersCubit extends Cubit<CustomersState> {
     }
   }
 
+  Future<void> archiveCustomer(CustomerModel customer) async {
+    if (customer.id.isEmpty) return;
+
+    try {
+      final archivedCustomer = customer.copyWith(
+        isArchived: true,
+        archivedAt: DateTime.now(),
+        archiveReason: 'manual',
+      );
+
+      await TaqseetFirestoreServices.saveRecord(
+        type: 'customer',
+        documentId: customer.id,
+        data: archivedCustomer.toMap(),
+      );
+    } catch (error) {
+      debugPrint('Archive customer error: $error');
+      rethrow;
+    }
+  }
+
+  Future<void> restoreCustomer(CustomerModel customer) async {
+    if (customer.id.isEmpty) return;
+
+    try {
+      final restoredCustomer = customer.copyWith(
+        isArchived: false,
+        archiveReason: '',
+        clearArchivedAt: true,
+      );
+
+      await TaqseetFirestoreServices.saveRecord(
+        type: 'customer',
+        documentId: customer.id,
+        data: restoredCustomer.toMap(),
+      );
+    } catch (error) {
+      debugPrint('Restore customer error: $error');
+      rethrow;
+    }
+  }
+
   void searchCustomers(String query) {
     emit(state.copyWith(searchQuery: query));
-    _emitFilteredCustomers(state.allCustomers);
+
+    _emitFilteredCustomers(
+      state.allCustomers,
+      archivedCustomers: state.archivedCustomers,
+    );
   }
 
   void changeFilter(int index) {
     if (index < 0 || index >= _filters.length) return;
 
     emit(state.copyWith(selectedFilterIndex: index));
-    _emitFilteredCustomers(state.allCustomers);
+
+    _emitFilteredCustomers(
+      state.allCustomers,
+      archivedCustomers: state.archivedCustomers,
+    );
   }
 
   void changeGroupFilter(String groupId) {
     emit(state.copyWith(selectedGroupId: groupId));
-    _emitFilteredCustomers(state.allCustomers);
+
+    _emitFilteredCustomers(
+      state.allCustomers,
+      archivedCustomers: state.archivedCustomers,
+    );
   }
 
-  void _emitFilteredCustomers(List<CustomerModel> allCustomers) {
+  void _emitFilteredCustomers(
+    List<CustomerModel> allCustomers, {
+    List<CustomerModel>? archivedCustomers,
+  }) {
+    if (isClosed) return;
+
     final query = state.searchQuery.trim().toLowerCase();
     final selectedFilter = _filters[state.selectedFilterIndex];
-    final List<CustomerModel> filteredCustomers = [];
+    final filteredCustomers = <CustomerModel>[];
+
     for (final customer in allCustomers) {
-      final selectedGroupId = state.selectedGroupId;
       bool matchesGroup = true;
-      if (selectedGroupId == '__other__') {
-        matchesGroup =
-            customer.groupId.isEmpty ||
-            customer.groupName.trim().toLowerCase() == 'other';
+      final selectedGroupId = state.selectedGroupId;
+
+      if (selectedGroupId == otherGroupFilterId) {
+        bool belongsToSavedGroup = false;
+
+        for (final group in state.groups) {
+          if (customer.groupId == group.id ||
+              (customer.groupId.isEmpty &&
+                  customer.groupName.trim().toLowerCase() ==
+                      group.groupTitle.trim().toLowerCase())) {
+            belongsToSavedGroup = true;
+            break;
+          }
+        }
+
+        matchesGroup = !belongsToSavedGroup;
       } else if (selectedGroupId != '__all__') {
         GroupModel? selectedGroup;
 
@@ -126,21 +262,35 @@ class CustomersCubit extends Cubit<CustomersState> {
             break;
           }
         }
+
         if (selectedGroup != null) {
           matchesGroup =
               customer.groupId == selectedGroup.id ||
               (customer.groupId.isEmpty &&
-                  customer.groupName == selectedGroup.groupTitle);
+                  customer.groupName.trim().toLowerCase() ==
+                      selectedGroup.groupTitle.trim().toLowerCase());
         }
       }
+
       if (!matchesGroup) continue;
+
+      final phone1 = customer.phoneNumber1.trim().isNotEmpty
+          ? customer.phoneNumber1.trim()
+          : customer.customerPhone.trim();
+
+      final phone2 = customer.phoneNumber2.trim();
+
       final matchesSearch =
           customer.customerName.toLowerCase().contains(query) ||
-          customer.customerPhone.toLowerCase().contains(query) ||
+          phone1.toLowerCase().contains(query) ||
+          phone2.toLowerCase().contains(query) ||
           customer.address.toLowerCase().contains(query) ||
           customer.groupName.toLowerCase().contains(query);
+
       if (!matchesSearch) continue;
+
       bool matchesFilter = false;
+
       switch (selectedFilter) {
         case 'Paid':
           matchesFilter = customer.status.toLowerCase() == 'paid';
@@ -157,61 +307,37 @@ class CustomersCubit extends Cubit<CustomersState> {
         default:
           matchesFilter = true;
       }
+
       if (matchesFilter) {
         filteredCustomers.add(customer);
       }
     }
+
+    final sortedAllCustomers = List<CustomerModel>.from(allCustomers);
+    final sortedFilteredCustomers = List<CustomerModel>.from(filteredCustomers);
+    final sortedArchivedCustomers = List<CustomerModel>.from(
+      archivedCustomers ?? state.archivedCustomers,
+    );
+
+    sortedAllCustomers.sort((a, b) => a.customerName.compareTo(b.customerName));
+
+    sortedFilteredCustomers.sort(
+      (a, b) => a.customerName.compareTo(b.customerName),
+    );
+
+    sortedArchivedCustomers.sort(
+      (a, b) => a.customerName.compareTo(b.customerName),
+    );
+
     emit(
       state.copyWith(
-        allCustomers: allCustomers,
-        customers: filteredCustomers,
+        allCustomers: sortedAllCustomers,
+        customers: sortedFilteredCustomers,
+        archivedCustomers: sortedArchivedCustomers,
         isLoading: false,
         errorMessage: '',
       ),
     );
-  }
-
-  CustomerModel _updateCustomerStatus(CustomerModel customer) {
-    return PaymentStatusHelper.updateCustomer(customer);
-  }
-
-  DateTime? _parseDate(String value) {
-    final text = value.trim();
-    final parsedDate = DateTime.tryParse(text);
-    if (parsedDate != null) return parsedDate;
-    // Supports dates such as 12 Oct 2026.
-    final parts = text.split(' ');
-    if (parts.length != 3) return null;
-    final day = int.tryParse(parts[0]);
-    final year = int.tryParse(parts[2]);
-    if (day == null || year == null) return null;
-    const months = {
-      'jan': 1,
-      'feb': 2,
-      'mar': 3,
-      'apr': 4,
-      'may': 5,
-      'jun': 6,
-      'jul': 7,
-      'aug': 8,
-      'sep': 9,
-      'oct': 10,
-      'nov': 11,
-      'dec': 12,
-    };
-
-    final month =
-        months[parts[1].toLowerCase().substring(
-          0,
-          parts[1].length >= 3 ? 3 : parts[1].length,
-        )];
-    if (month == null) return null;
-    final date = DateTime(year, month, day);
-    if (date.year != year || date.month != month || date.day != day) {
-      return null;
-    }
-
-    return date;
   }
 
   bool _statusNeedsUpdate(
@@ -222,19 +348,32 @@ class CustomersCubit extends Cubit<CustomersState> {
         updatedCustomer.status.trim().toLowerCase()) {
       return true;
     }
+
     if (oldCustomer.nextDueDate != updatedCustomer.nextDueDate) {
       return true;
     }
+
+    if (oldCustomer.isArchived != updatedCustomer.isArchived) {
+      return true;
+    }
+
+    if (oldCustomer.archiveReason != updatedCustomer.archiveReason) {
+      return true;
+    }
+
     if (oldCustomer.schedule.length != updatedCustomer.schedule.length) {
       return true;
     }
+
     for (int i = 0; i < oldCustomer.schedule.length; i++) {
       final oldInstallment = oldCustomer.schedule[i];
       final updatedInstallment = updatedCustomer.schedule[i];
+
       if (oldInstallment.status.trim().toLowerCase() !=
           updatedInstallment.status.trim().toLowerCase()) {
         return true;
       }
+
       if (oldInstallment.isPaid != updatedInstallment.isPaid) {
         return true;
       }
@@ -245,14 +384,15 @@ class CustomersCubit extends Cubit<CustomersState> {
 
   Future<void> _saveUpdatedCustomerStatus(CustomerModel customer) async {
     if (customer.id.isEmpty) return;
+
     try {
       await TaqseetFirestoreServices.saveRecord(
         type: 'customer',
         documentId: customer.id,
         data: customer.toMap(),
       );
-    } catch (e) {
-      debugPrint('General Register Error: $e');
+    } catch (error) {
+      debugPrint('Update customer status error: $error');
     }
   }
 

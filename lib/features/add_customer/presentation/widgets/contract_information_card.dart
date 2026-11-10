@@ -168,33 +168,6 @@ class ContractInformationCard extends StatelessWidget {
               ],
             ),
             SizedBox(height: 14.h),
-            // CheckboxListTile(
-            //   contentPadding: EdgeInsets.zero,
-            //   controlAffinity: ListTileControlAffinity.leading,
-            //   value: isDownPaymentPaid,
-            //   onChanged: (value) {
-            //     onDownPaymentPaidChanged(value ?? false);
-            //   },
-            //   title: Text(
-            //     'Down payment received',
-            //     style: theme.textTheme.bodyMedium?.copyWith(
-            //       fontWeight: FontWeight.w600,
-            //     ),
-            //   ),
-            //   subtitle: Text(
-            //     'Enable this only if you actually received the down payment.',
-            //     style: theme.textTheme.bodySmall?.copyWith(
-            //       color: isDark
-            //           ? const Color(0xFF94A3B8)
-            //           : const Color(0xFF64748B),
-            //     ),
-            //   ),
-            //   activeColor: isDark
-            //       ? ColorManager.darkAccentGreen
-            //       : ColorManager.primaryColor,
-            // ),
-            // SizedBox(height: 14.h),
-
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -202,7 +175,7 @@ class ContractInformationCard extends StatelessWidget {
                   flex: 2,
                   child: CustomersAddTextFormField(
                     labelText: appLocalizations.installmentAmount,
-                    hintText: '500',
+                    hintText: '00.0',
                     controller: installmentAmountController,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
@@ -274,6 +247,7 @@ class ContractInformationCard extends StatelessWidget {
               hintText: '${appLocalizations.additional_contract_notes}...',
               controller: descriptionController,
               multiLine: true,
+              isRequired: false,
               prefixIcon: const Icon(Icons.note_alt_outlined),
             ),
           ],

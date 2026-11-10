@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:smart_installment_management/core/services/google_drive_backup_service.dart';
+import 'package:smart_installment_management/core/services/local_notification_service.dart';
 import 'package:smart_installment_management/features/main_layout/customers/presentation/view/customers_tab.dart';
 import 'package:smart_installment_management/features/main_layout/groups/presentation/view/group_tab.dart';
 import 'package:smart_installment_management/features/main_layout/home/presentation/view/home_tab.dart';
 import 'package:smart_installment_management/features/main_layout/partners/data/cubit/partner_cubit.dart';
 import 'package:smart_installment_management/features/main_layout/partners/presentation/view/partners_tab.dart';
 import 'package:smart_installment_management/features/main_layout/profile/presentation/view/Profile_tab.dart';
-import 'package:smart_installment_management/features/main_layout/tracker/data/cubit/tracker_money_management_cubit.dart';
+import 'package:smart_installment_management/features/main_layout/tracker/data/cubit/expense/tracker_expense_cubit.dart';
 import 'package:smart_installment_management/features/main_layout/tracker/presentation/view/tracker_tab.dart';
+import 'package:smart_installment_management/features/notifications/data/services/daily_notification_scheduler.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
 class MainLayout extends StatefulWidget {
@@ -18,25 +21,83 @@ class MainLayout extends StatefulWidget {
   State<MainLayout> createState() => _MainLayoutState();
 }
 
-class _MainLayoutState extends State<MainLayout> {
+class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
   int _currentIndex = 0;
+
+  bool _isAutoBackupRunning = false;
 
   final List<Widget> _screens = [
     const HomeTab(),
     BlocProvider(
-      create: (context) =>
-      PartnerCubit()
-        ..loadPartners(),
+      create: (context) => PartnerCubit()..loadPartners(),
       child: PartnersTab(),
     ),
     const GroupTab(),
     const CustomersTab(),
-    BlocProvider(
-      create: (context) => TrackerMoneyManagementCubit()..loadData(),
+    MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (_) => TrackerExpenseCubit()..loadRecords()),
+      ],
       child: TrackerTab(),
     ),
     ProfileTab(),
   ];
+
+  String? _scheduledLanguageCode;
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await LocalNotificationService.requestPermission();
+
+      _runAutomaticBackup();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _runAutomaticBackup();
+    }
+  }
+
+  Future<void> _runAutomaticBackup() async {
+    if (_isAutoBackupRunning) return;
+
+    _isAutoBackupRunning = true;
+
+    try {
+      await GoogleDriveBackupService.autoBackupIfConnected();
+    } catch (_) {
+      // Automatic backup must not interrupt app usage.
+    } finally {
+      _isAutoBackupRunning = false;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final languageCode = Localizations.localeOf(context).languageCode;
+
+    if (_scheduledLanguageCode != languageCode) {
+      _scheduledLanguageCode = languageCode;
+
+      DailyNotificationScheduler.scheduleDaily(languageCode: languageCode);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

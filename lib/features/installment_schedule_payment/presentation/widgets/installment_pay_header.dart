@@ -73,7 +73,7 @@ class InstallmentPayHeader extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11.sp,
+                          fontSize: 13.sp,
                           fontWeight: FontWeight.w600,
                           color: _secondaryColor,
                         ),
@@ -92,7 +92,7 @@ class InstallmentPayHeader extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11.sp,
+                          fontSize: 13.sp,
                           fontWeight: FontWeight.w600,
                           color: primaryColor,
                         ),

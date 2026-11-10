@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:intl/intl.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
 import 'package:smart_installment_management/core/utils/helper/payment_status_helper.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
@@ -12,7 +13,13 @@ class InstallmentScheduleList extends StatelessWidget {
   final bool isDark;
   final String currency;
   final ValueChanged<int> onItemSelected;
-  final Future<void> Function(int index, double currentAmount) onEditPayment;
+
+  final Future<void> Function(
+    int index,
+    double currentAmount,
+    String currentDate,
+  )
+  onEditPayment;
 
   const InstallmentScheduleList({
     super.key,
@@ -25,42 +32,66 @@ class InstallmentScheduleList extends StatelessWidget {
     required this.onEditPayment,
   });
 
+  String _formatDate(String value, String locale) {
+    final parsedDate = PaymentStatusHelper.parseDate(value);
+
+    if (parsedDate == null) return value;
+
+    return DateFormat('dd MMM yyyy', locale).format(parsedDate);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context).toString();
 
-    final List<Widget> items = [];
-
-    int itemIndex = 0;
+    final items = <Widget>[];
+    var itemIndex = 0;
 
     if (customer.downPayment > 0) {
       final currentIndex = itemIndex;
 
       items.add(
-        _buildDownPaymentTile(
-          l10n: l10n,
+        _buildPaymentTile(
+          title: l10n.downPayment,
           date: customer.contractDate.isNotEmpty
-              ? customer.contractDate
+              ? _formatDate(customer.contractDate, locale)
               : l10n.notAvailable,
-          paidAtDate: customer.downPaymentPaidAtDate,
-          //amount: customer.downPayment.toStringAsFixed(0),
-          amount:
-              (customer.downPaymentPaidAmount > 0
-                      ? customer.downPaymentPaidAmount
-                      : customer.downPayment)
-                  .toStringAsFixed(0),
+          paidAtDate: customer.downPaymentPaidAtDate.isNotEmpty
+              ? _formatDate(customer.downPaymentPaidAtDate, locale)
+              : null,
+          amount: customer.downPaymentPaidAmount > 0
+              ? customer.downPaymentPaidAmount
+              : customer.downPayment,
+          originalAmount: customer.downPayment,
+          paidAmount: customer.downPaymentPaidAmount > 0
+              ? customer.downPaymentPaidAmount
+              : customer.downPayment,
+          isPaid: customer.isDownPaymentPaid,
+          isZeroAmount: false,
+          isOverdue:
+              !customer.isDownPaymentPaid &&
+              PaymentStatusHelper.statusForDate(customer.contractDate) ==
+                  PaymentStatusHelper.overdue,
+          isDueToday:
+              !customer.isDownPaymentPaid &&
+              PaymentStatusHelper.statusForDate(customer.contractDate) ==
+                  PaymentStatusHelper.due,
+          isFuture: false,
+          isSelected: selectedIndex == currentIndex,
+          onTap: () => onItemSelected(currentIndex),
+          l10n: l10n,
+          isDownPayment: true,
           onEdit: customer.isDownPaymentPaid
               ? () => onEditPayment(
                   currentIndex,
                   customer.downPaymentPaidAmount > 0
                       ? customer.downPaymentPaidAmount
                       : customer.downPayment,
+                  customer.downPaymentPaidAtDate,
                 )
               : null,
-          isPaid: customer.isDownPaymentPaid,
-          isSelected: selectedIndex == currentIndex,
-          onTap: () => onItemSelected(currentIndex),
-          originalAmount: customer.downPayment,
+          statusText: _downPaymentStatusText(l10n),
         ),
       );
 
@@ -71,56 +102,67 @@ class InstallmentScheduleList extends StatelessWidget {
       final installment = customer.schedule[i];
       final currentIndex = itemIndex;
 
-      final bool isPaid =
-          installment.isPaid ||
-          installment.paidAmount > 0 ||
-          installment.remainingAmount <= 0;
+      final isZeroAmount =
+          installment.amount <= 0.001 && installment.paidAmount <= 0.001;
 
-      // final String displayedAmount =
-      // installment.amount.toStringAsFixed(0);
-      final String displayedAmount = installment.amount.toStringAsFixed(0);
-
-      final String status = isPaid
-          ? PaymentStatusHelper.paid
-          : PaymentStatusHelper.installmentStatus(installment);
+      final isPaid =
+          !isZeroAmount &&
+          (installment.isPaid || installment.remainingAmount <= 0.001);
 
       final parsedDueDate = PaymentStatusHelper.parseDate(installment.dueDate);
 
-      final today = DateTime.now();
-      final todayOnly = DateTime(today.year, today.month, today.day);
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
 
-      final bool isFuture =
+      final isFuture =
           !isPaid &&
-          status == PaymentStatusHelper.unpaid &&
+          !isZeroAmount &&
           parsedDueDate != null &&
-          parsedDueDate.isAfter(todayOnly);
+          parsedDueDate.isAfter(today);
 
-      final bool isOverdue = !isPaid && status == PaymentStatusHelper.overdue;
+      final status = PaymentStatusHelper.installmentStatus(installment);
 
-      final bool isDueToday = !isPaid && status == PaymentStatusHelper.due;
+      final isOverdue =
+          !isPaid && !isZeroAmount && status == PaymentStatusHelper.overdue;
+
+      final isDueToday =
+          !isPaid && !isZeroAmount && status == PaymentStatusHelper.due;
 
       items.add(
-        _buildInstallmentTile(
-          originalAmount: installment.amount,
-          l10n: l10n,
-          installmentTitle: l10n.installmentNumber(
-            installment.installmentNumber,
-          ),
-          onEdit: isPaid
-              ? () => onEditPayment(currentIndex, installment.paidAmount)
-              : null,
-          dueDate: installment.dueDate,
-          paidAmount: installment.paidAmount,
+        _buildPaymentTile(
+          title: l10n.installmentNumber(installment.installmentNumber),
+          date: _formatDate(installment.dueDate, locale),
           paidAtDate: installment.paidAtDate.isNotEmpty
-              ? installment.paidAtDate
+              ? _formatDate(installment.paidAtDate, locale)
               : null,
-          amount: displayedAmount,
+          amount: installment.paidAmount > 0
+              ? installment.paidAmount
+              : installment.amount,
+          originalAmount: installment.originalAmount,
+          paidAmount: installment.paidAmount,
           isPaid: isPaid,
+          isZeroAmount: isZeroAmount,
+          isOverdue: isOverdue,
+          isDueToday: isDueToday,
           isFuture: isFuture,
           isSelected: selectedIndex == currentIndex,
           onTap: () => onItemSelected(currentIndex),
-          isOverdue: isOverdue,
-          isDueToday: isDueToday,
+          onEdit: isPaid && installment.paidAmount > 0
+              ? () => onEditPayment(
+                  currentIndex,
+                  installment.paidAmount,
+                  installment.paidAtDate,
+                )
+              : null,
+          l10n: l10n,
+          isDownPayment: false,
+          statusText: _installmentStatusText(
+            l10n,
+            isZeroAmount: isZeroAmount,
+            isPaid: isPaid,
+            isOverdue: isOverdue,
+            isDueToday: isDueToday,
+          ),
         ),
       );
 
@@ -139,50 +181,63 @@ class InstallmentScheduleList extends StatelessWidget {
     );
   }
 
-  Widget _buildDownPaymentTile({
-    required AppLocalizations l10n,
-    required String date,
-    required String paidAtDate,
-    required String amount,
+  String _downPaymentStatusText(AppLocalizations l10n) {
+    if (customer.isDownPaymentPaid) return l10n.paid;
+
+    final status = PaymentStatusHelper.statusForDate(customer.contractDate);
+
+    if (status == PaymentStatusHelper.overdue) return l10n.overdue;
+    if (status == PaymentStatusHelper.due) return l10n.dueNow;
+
+    return l10n.unpaid;
+  }
+
+  String _installmentStatusText(
+    AppLocalizations l10n, {
+    required bool isZeroAmount,
     required bool isPaid,
+    required bool isOverdue,
+    required bool isDueToday,
+  }) {
+    if (isZeroAmount) return l10n.adjusted;
+    if (isPaid) return l10n.paid;
+    if (isOverdue) return l10n.overdue;
+    if (isDueToday) return l10n.dueNow;
+
+    return l10n.unpaid;
+  }
+
+  Widget _buildPaymentTile({
+    required String title,
+    required String date,
+    required String? paidAtDate,
+    required double amount,
+    required double originalAmount,
+    required double paidAmount,
+    required bool isPaid,
+    required bool isZeroAmount,
+    required bool isOverdue,
+    required bool isDueToday,
+    required bool isFuture,
     required bool isSelected,
     required VoidCallback onTap,
     required VoidCallback? onEdit,
-    required double originalAmount,
+    required String statusText,
+    required AppLocalizations l10n,
+    required bool isDownPayment,
   }) {
-    final String paymentStatus = isPaid
-        ? PaymentStatusHelper.paid
-        : PaymentStatusHelper.statusForDate(date);
-    final double actualPaidAmount = customer.downPaymentPaidAmount > 0
-        ? customer.downPaymentPaidAmount
-        : customer.downPayment;
+    final statusColor = isZeroAmount
+        ? _futureColor
+        : isPaid
+        ? (isDark ? ColorManager.darkAccentGreen1 : ColorManager.green)
+        : isOverdue
+        ? (isDark ? ColorManager.redErrorDark : ColorManager.red)
+        : isDueToday
+        ? ColorManager.warningOrange
+        : _futureColor;
 
-    final bool hasDifferentPaidAmount =
-        isPaid && (actualPaidAmount - originalAmount).abs() > 0.001;
-
-    final String statusText;
-
-    if (paymentStatus == PaymentStatusHelper.paid) {
-      statusText = l10n.paid;
-    } else if (paymentStatus == PaymentStatusHelper.overdue) {
-      statusText = l10n.overdue;
-    } else if (paymentStatus == PaymentStatusHelper.due) {
-      statusText = l10n.dueNow;
-    } else {
-      statusText = l10n.unpaid;
-    }
-
-    final Color statusColor;
-
-    if (paymentStatus == PaymentStatusHelper.paid) {
-      statusColor = isDark ? ColorManager.darkAccentGreen1 : ColorManager.green;
-    } else if (paymentStatus == PaymentStatusHelper.overdue) {
-      statusColor = ColorManager.red;
-    } else if (paymentStatus == PaymentStatusHelper.due) {
-      statusColor = ColorManager.warningOrange;
-    } else {
-      statusColor = _futureColor;
-    }
+    final hasDifferentPaidAmount =
+        isPaid && paidAmount > 0 && (paidAmount - originalAmount).abs() > 0.001;
 
     return InkWell(
       onTap: onTap,
@@ -193,29 +248,57 @@ class InstallmentScheduleList extends StatelessWidget {
         decoration: _cardDecoration(
           isSelected: isSelected,
           isPaid: isPaid,
-          isFuture: false,
+          isFuture: isFuture,
+          isZeroAmount: isZeroAmount,
           hasDifferentPaidAmount: hasDifferentPaidAmount,
+          paidAmount: paidAmount,
+          originalAmount: originalAmount,
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            Container(
+              width: 34.r,
+              height: 34.r,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: statusColor.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(9.r),
+              ),
+              child: Text(
+                isDownPayment ? 'D' : title.replaceAll(RegExp(r'[^0-9]'), ''),
+                style: TextStyle(
+                  fontSize: 12.sp,
+                  fontWeight: FontWeight.bold,
+                  color: statusColor,
+                ),
+              ),
+            ),
+            SizedBox(width: 10.w),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    l10n.dueDate(date),
+                    date,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 9.5.sp, color: _secondaryColor),
                   ),
                   SizedBox(height: 3.h),
                   Text(
-                    l10n.downPayment,
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13.sp,
+                      fontSize: 12.5.sp,
                       fontWeight: FontWeight.bold,
                       color: isDark ? Colors.white : const Color(0xFF1E293B),
                     ),
                   ),
-                  if (isPaid && paidAtDate.isNotEmpty) ...[
+                  if (isPaid &&
+                      paidAtDate != null &&
+                      paidAtDate.isNotEmpty) ...[
                     SizedBox(height: 3.h),
                     Text(
                       l10n.paidOn(paidAtDate),
@@ -257,7 +340,7 @@ class InstallmentScheduleList extends StatelessWidget {
                   textBaseline: TextBaseline.alphabetic,
                   children: [
                     Text(
-                      amount,
+                      isZeroAmount ? '0' : amount.toStringAsFixed(0),
                       style: TextStyle(
                         fontSize: 13.5.sp,
                         fontWeight: FontWeight.bold,
@@ -292,7 +375,7 @@ class InstallmentScheduleList extends StatelessWidget {
                     ),
                     icon: Icon(Icons.edit_rounded, size: 12.sp),
                     label: Text(
-                      'Edit',
+                      l10n.edit,
                       style: TextStyle(
                         fontSize: 10.sp,
                         fontWeight: FontWeight.w600,
@@ -306,258 +389,26 @@ class InstallmentScheduleList extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Widget _buildInstallmentTile({
-    required AppLocalizations l10n,
-    required String installmentTitle,
-    required String dueDate,
-    required String? paidAtDate,
-    required String amount,
-    required bool isPaid,
-    required bool isOverdue,
-    required bool isDueToday,
-    required bool isFuture,
-    required double paidAmount,
-    required bool isSelected,
-    required VoidCallback onTap,
-    required VoidCallback? onEdit,
-    required double originalAmount,
-  }) {
-    final isFutureUnpaid = !isPaid && isFuture;
-
-    final statusColor = isPaid
-        ? (isDark ? ColorManager.darkAccentGreen1 : ColorManager.green)
-        : isOverdue
-        ? ColorManager.red
-        : isDueToday
-        ? ColorManager.warningOrange
-        : _futureColor;
-
-    final bool hasDifferentPaidAmount =
-        paidAmount > 0 && (paidAmount - originalAmount).abs() > 0.001;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12.r),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: REdgeInsets.all(12),
-        decoration: _cardDecoration(
-          isSelected: isSelected,
-          isPaid: isPaid,
-          isFuture: isFutureUnpaid,
-          hasDifferentPaidAmount: hasDifferentPaidAmount,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: 34.r,
-              height: 34.r,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: statusColor.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(9.r),
-              ),
-              child: Text(
-                installmentTitle.replaceAll(RegExp(r'[^0-9]'), ''),
-                style: TextStyle(
-                  fontSize: 12.sp,
-                  fontWeight: FontWeight.bold,
-                  color: statusColor,
-                ),
-              ),
-            ),
-            SizedBox(width: 10.w),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.dueDate(dueDate),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 9.5.sp, color: _secondaryColor),
-                  ),
-                  SizedBox(height: 3.h),
-                  Text(
-                    installmentTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5.sp,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : const Color(0xFF1E293B),
-                    ),
-                  ),
-                  // if (paidAmount > 0) ...[
-                  //   SizedBox(height: 3.h),
-                  //   Text(
-                  //     '${l10n.paid}: ${paidAmount.toStringAsFixed(0)} $currency',
-                  //     maxLines: 1,
-                  //     overflow: TextOverflow.ellipsis,
-                  //     style: TextStyle(
-                  //       fontSize: 9.sp,
-                  //       fontWeight: FontWeight.w600,
-                  //       color: isDark
-                  //           ? ColorManager.darkAccentGreen1
-                  //           : ColorManager.green,
-                  //     ),
-                  //   ),
-                  // ],
-                  if (isPaid &&
-                      paidAtDate != null &&
-                      paidAtDate.isNotEmpty) ...[
-                    SizedBox(height: 3.h),
-                    Text(
-                      l10n.paidOn(paidAtDate),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 9.sp,
-                        fontWeight: FontWeight.w600,
-                        color: statusColor,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            SizedBox(width: 8.w),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Container(
-                  padding: REdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: statusColor.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(6.r),
-                  ),
-                  child: Text(
-                    isPaid
-                        ? l10n.paid
-                        : isOverdue
-                        ? l10n.overdue
-                        : isDueToday
-                        ? l10n.dueNow
-                        : l10n.unpaid,
-                    style: TextStyle(
-                      fontSize: 8.5.sp,
-                      fontWeight: FontWeight.bold,
-                      color: statusColor,
-                    ),
-                  ),
-                ),
-                SizedBox(height: 5.h),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      paidAmount != 0 ? "${paidAmount} " : amount,
-                      style: TextStyle(
-                        fontSize: 13.5.sp,
-                        fontWeight: FontWeight.bold,
-                        color: statusColor,
-                      ),
-                    ),
-                    SizedBox(width: 3.w),
-                    Text(
-                      currency,
-                      style: TextStyle(
-                        fontSize: 9.sp,
-                        fontWeight: FontWeight.bold,
-                        color: statusColor,
-                      ),
-                    ),
-                  ],
-                ),
-                if (onEdit != null) ...[
-                  SizedBox(height: 2.h),
-                  TextButton.icon(
-                    onPressed: onEdit,
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 6.w,
-                        vertical: 2.h,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      foregroundColor: isDark
-                          ? ColorManager.darkAccentGreen
-                          : ColorManager.primaryColor,
-                    ),
-                    icon: Icon(Icons.edit_rounded, size: 12.sp),
-                    label: Text(
-                      'Edit',
-                      style: TextStyle(
-                        fontSize: 10.sp,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  bool _isFutureDate(String date) {
-    final parsedDate = _parseDate(date);
-    if (parsedDate == null) {
-      return false;
-    }
-    final today = DateTime.now();
-    final todayOnly = DateTime(today.year, today.month, today.day);
-    return parsedDate.isAfter(todayOnly);
-  }
-
-  bool _isOverdue(String date) {
-    final parsedDate = _parseDate(date);
-    if (parsedDate == null) {
-      return false;
-    }
-    final today = DateTime.now();
-    final todayOnly = DateTime(today.year, today.month, today.day);
-    return parsedDate.isBefore(todayOnly);
-  }
-
-  DateTime? _parseDate(String value) {
-    final date = value.trim();
-    if (date.isEmpty) {
-      return null;
-    }
-    final parsed = DateTime.tryParse(date);
-    if (parsed != null) {
-      return DateTime(parsed.year, parsed.month, parsed.day);
-    }
-    final parts = date.split('/');
-    if (parts.length == 3) {
-      final day = int.tryParse(parts[0]);
-      final month = int.tryParse(parts[1]);
-      final year = int.tryParse(parts[2]);
-
-      if (day != null && month != null && year != null) {
-        return DateTime(year, month, day);
-      }
-    }
-    return null;
   }
 
   BoxDecoration _cardDecoration({
     required bool isSelected,
     required bool isPaid,
     required bool isFuture,
+    required bool isZeroAmount,
     required bool hasDifferentPaidAmount,
+    required double paidAmount,
+    required double originalAmount,
   }) {
     Color cardBg;
 
-    if (isFuture && !isPaid) {
+    if (isZeroAmount) {
+      cardBg = isDark ? const Color(0xFF151C24) : const Color(0xFFE5E7EB);
+    } else if (hasDifferentPaidAmount && paidAmount < originalAmount) {
+      cardBg = isDark ? const Color(0xFF493D1C) : const Color(0xFFFFF4CC);
+    } else if (hasDifferentPaidAmount && paidAmount > originalAmount) {
+      cardBg = isDark ? const Color(0xFF665018) : const Color(0xFFFFE08A);
+    } else if (isFuture && !isPaid) {
       cardBg = isDark ? const Color(0xFF151C24) : const Color(0xFFE5E7EB);
     } else {
       cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
@@ -566,15 +417,12 @@ class InstallmentScheduleList extends StatelessWidget {
     Color borderColor = _borderColor;
     double borderWidth = 1.w;
 
-    final bool needsRedBorder = !isPaid && !isFuture && !isSelected;
+    final needsRedBorder = !isPaid && !isFuture && !isZeroAmount && !isSelected;
 
-    if (hasDifferentPaidAmount) {
-      borderColor = ColorManager.warningOrange;
-      borderWidth = 2.5.w;
-    } else if (needsRedBorder) {
-      borderColor = ColorManager.red;
-      borderWidth = 2.5.w;
-    } else if (isSelected && !isPaid) {
+    if (needsRedBorder) {
+      borderColor = isDark ? ColorManager.redErrorDark : ColorManager.red;
+      borderWidth = 2.w;
+    } else if (isSelected && !isPaid && !isZeroAmount) {
       borderColor = primaryColor;
       borderWidth = 2.w;
     }
@@ -583,7 +431,7 @@ class InstallmentScheduleList extends StatelessWidget {
       color: cardBg,
       borderRadius: BorderRadius.circular(12.r),
       border: Border.all(color: borderColor, width: borderWidth),
-      boxShadow: isSelected && !isDark && !isFuture
+      boxShadow: isSelected && !isDark && !isFuture && !isZeroAmount
           ? [
               BoxShadow(
                 color: primaryColor.withOpacity(0.12),

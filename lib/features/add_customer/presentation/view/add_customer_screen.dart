@@ -23,14 +23,20 @@ class AddCustomerScreen extends StatefulWidget {
 }
 
 class _AddCustomerScreenState extends State<AddCustomerScreen> {
-  String _selectedGroupId = '';
-  String _selectedGroupName = 'Other';
+  static const String _otherGroupId = '__other__';
+  static const String _otherGroupName = 'Other';
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  String _selectedGroupId = _otherGroupId;
+  String _selectedGroupName = _otherGroupName;
 
   File? _selectedImage;
 
   final AddCustomerCubit _addCustomerCubit = AddCustomerCubit();
+
   final _nameController = TextEditingController();
-  final _phoneController = TextEditingController();
+  final _phoneNumber1Controller = TextEditingController();
+  final _phoneNumber2Controller = TextEditingController();
   final _addressController = TextEditingController();
 
   final _contractDateController = TextEditingController();
@@ -42,6 +48,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
   final _advancePaymentController = TextEditingController();
   final _totalCostController = TextEditingController();
   final _debtAmountController = TextEditingController();
+
   String _installmentType = 'Monthly';
 
   @override
@@ -51,11 +58,22 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
     final customer = widget.customer;
 
     if (customer != null) {
-      _selectedGroupId = customer.groupId;
-      _selectedGroupName = customer.groupName;
+      _selectedGroupId =
+          customer.groupId.isEmpty &&
+              customer.groupName.trim().toLowerCase() == 'other'
+          ? _otherGroupId
+          : customer.groupId;
+
+      _selectedGroupName = customer.groupName.trim().isEmpty
+          ? _otherGroupName
+          : customer.groupName;
 
       _nameController.text = customer.customerName;
-      _phoneController.text = customer.customerPhone;
+      _phoneNumber1Controller.text = customer.phoneNumber1.isNotEmpty
+          ? customer.phoneNumber1
+          : customer.customerPhone;
+
+      _phoneNumber2Controller.text = customer.phoneNumber2;
       _addressController.text = customer.address;
 
       _contractDateController.text = customer.contractDate;
@@ -70,6 +88,9 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
 
       _installmentType = customer.installmentType;
     } else {
+      _selectedGroupId = _otherGroupId;
+      _selectedGroupName = _otherGroupName;
+
       _contractDateController.text = DateTime.now().toString().split(' ')[0];
     }
 
@@ -86,6 +107,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
     final purchasePrice = double.tryParse(_purchasePriceController.text) ?? 0;
 
     final downPayment = double.tryParse(_advancePaymentController.text) ?? 0;
+
     final debtAmount = double.tryParse(_debtAmountController.text) ?? 0;
 
     final installmentsCount = _calculateInstallmentsCount();
@@ -102,7 +124,9 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
       downPaymentPaidAmount: widget.customer?.downPaymentPaidAmount ?? 0,
       schedule: widget.customer?.schedule ?? [],
       customerName: _nameController.text.trim(),
-      customerPhone: _phoneController.text.trim(),
+      customerPhone: _phoneNumber1Controller.text.trim(),
+      phoneNumber1: _phoneNumber1Controller.text.trim(),
+      phoneNumber2: _phoneNumber2Controller.text.trim(),
       address: _addressController.text.trim(),
       groupId: _selectedGroupId,
       groupName: _selectedGroupName,
@@ -112,7 +136,6 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
       sellingPrice: sellingPrice,
       downPayment: downPayment,
       debtAmount: debtAmount,
-
       installmentAmount: installmentAmount,
       installmentType: _installmentType,
       installmentsCount: installmentsCount,
@@ -170,7 +193,8 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
     _installmentAmountController.removeListener(_calculateDebt);
 
     _nameController.dispose();
-    _phoneController.dispose();
+    _phoneNumber1Controller.dispose();
+    _phoneNumber2Controller.dispose();
     _addressController.dispose();
 
     _contractDateController.dispose();
@@ -190,6 +214,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
 
   void _showConfirmDialog() {
     final debt = double.tryParse(_debtAmountController.text.trim()) ?? 0;
+
     final installmentAmount =
         double.tryParse(_installmentAmountController.text.trim()) ?? 0;
 
@@ -202,49 +227,37 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
       UiUtils.showError(context, 'Please select the first installment date.');
       return;
     }
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    if (_selectedGroupId.trim().isEmpty) {
+      UiUtils.showError(context, 'Please select a group.');
+      return;
+    }
+
     showDialog(
       context: context,
       builder: (context) => ConfirmContractDialog(
         groupName: _selectedGroupName,
-        customerName: _nameController.text.isEmpty
-            ? 'N/A'
-            : _nameController.text,
-        phone: _phoneController.text.isEmpty ? 'N/A' : _phoneController.text,
-        address: _addressController.text.isEmpty
-            ? 'N/A'
-            : _addressController.text,
-        contractDate: _contractDateController.text.isEmpty
-            ? 'N/A'
-            : _contractDateController.text,
-        contractName: _contractNameController.text.isEmpty
-            ? 'N/A'
-            : _contractNameController.text,
-        purchasePrice: _purchasePriceController.text.isEmpty
-            ? '0'
-            : _purchasePriceController.text,
-        installmentAmount: _installmentAmountController.text.isEmpty
-            ? '0'
-            : _installmentAmountController.text,
+        phone: [
+          _phoneNumber1Controller.text.trim(),
+          _phoneNumber2Controller.text.trim(),
+        ].where((phone) => phone.isNotEmpty).join('\n'),
+        address: _addressController.text.trim(),
+        customerName: _nameController.text.trim(),
+        contractDate: _contractDateController.text.trim(),
+        contractName: _contractNameController.text.trim(),
+        purchasePrice: _purchasePriceController.text.trim(),
+        installmentAmount: _installmentAmountController.text.trim(),
         installmentType: _installmentType,
         installmentsCount: _calculateInstallmentsCount(),
-        firstInstallmentDate: _firstInstallmentDateController.text.isEmpty
-            ? 'N/A'
-            : _firstInstallmentDateController.text,
-        advancePayment: _advancePaymentController.text.isEmpty
-            ? '0'
-            : _advancePaymentController.text,
-        totalCost: _totalCostController.text.isEmpty
-            ? '0'
-            : _totalCostController.text,
-        debtAmount: _debtAmountController.text.isEmpty
-            ? '0'
-            : _debtAmountController.text,
-        description: _descriptionController.text.isEmpty
-            ? 'N/A'
-            : _descriptionController.text,
-        onConfirm: () {
-          _saveCustomer();
-        },
+        firstInstallmentDate: _firstInstallmentDateController.text.trim(),
+        advancePayment: _advancePaymentController.text.trim(),
+        totalCost: _totalCostController.text.trim(),
+        debtAmount: _debtAmountController.text.trim(),
+        description: _descriptionController.text.trim(),
+        onConfirm: _saveCustomer,
       ),
     );
   }
@@ -256,6 +269,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
     );
+
     if (pickedDate != null) {
       setState(() {
         controller.text = pickedDate.toString().split(' ')[0];
@@ -283,7 +297,8 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    AppLocalizations appLocalizations = AppLocalizations.of(context)!;
+    final appLocalizations = AppLocalizations.of(context)!;
+
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -299,87 +314,109 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: REdgeInsets.all(16),
-          child: Column(
-            children: [
-              StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: TaqseetFirestoreServices.recordsStream(type: 'group'),
-                builder: (context, snapshot) {
-                  final List<MapEntry<String, String>> groupsList = [
-                    const MapEntry('', 'Other'),
-                  ];
+          child: Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: TaqseetFirestoreServices.recordsStream(type: 'group'),
+                  builder: (context, snapshot) {
+                    final List<MapEntry<String, String>> groupsList = [];
 
-                  if (snapshot.hasData) {
-                    for (final document in snapshot.data!.docs) {
-                      final data = document.data();
-                      final groupName =
-                          data['groupTitle']?.toString().trim() ?? '';
+                    bool hasOtherGroup = false;
 
-                      if (groupName.isNotEmpty) {
-                        groupsList.add(MapEntry(document.id, groupName));
+                    if (snapshot.hasData) {
+                      for (final document in snapshot.data!.docs) {
+                        final data = document.data();
+
+                        final groupName =
+                            data['groupTitle']?.toString().trim() ?? '';
+
+                        if (groupName.isEmpty) continue;
+
+                        if (document.id == _otherGroupId) {
+                          hasOtherGroup = true;
+
+                          groupsList.add(
+                            const MapEntry(_otherGroupId, _otherGroupName),
+                          );
+                        } else {
+                          groupsList.add(MapEntry(document.id, groupName));
+                        }
                       }
                     }
-                  }
 
-                  return PersonalInformationCard(
-                    selectedGroupId: _selectedGroupId,
-                    groupsList: groupsList,
-                    selectedImage: _selectedImage,
-                    onGroupChanged: (value) {
-                      final selectedGroup = groupsList.firstWhere(
-                        (group) => group.key == (value ?? ''),
-                        orElse: () => const MapEntry('', 'Other'),
+                    if (!hasOtherGroup) {
+                      groupsList.insert(
+                        0,
+                        const MapEntry(_otherGroupId, _otherGroupName),
                       );
+                    }
 
-                      setState(() {
-                        _selectedGroupId = selectedGroup.key;
-                        _selectedGroupName = selectedGroup.value;
-                      });
-                    },
-                    onImageChanged: (image) {
-                      setState(() {
-                        _selectedImage = image;
-                      });
-                    },
-                    nameController: _nameController,
-                    phoneController: _phoneController,
-                    addressController: _addressController,
-                  );
-                },
-              ),
-              SizedBox(height: 16.h),
-              ContractInformationCard(
-                contractDateController: _contractDateController,
-                contractNameController: _contractNameController,
-                purchasePriceController: _purchasePriceController,
-                installmentAmountController: _installmentAmountController,
-                firstInstallmentDateController: _firstInstallmentDateController,
-                descriptionController: _descriptionController,
-                advancePaymentController: _advancePaymentController,
-                totalCostController: _totalCostController,
-                debtAmountController: _debtAmountController,
-                installmentType: _installmentType,
-                installmentsCount: _calculateInstallmentsCount(),
-                onInstallmentTypeChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _installmentType = value;
-                    });
+                    return PersonalInformationCard(
+                      selectedGroupId: _selectedGroupId,
+                      groupsList: groupsList,
+                      selectedImage: _selectedImage,
+                      onGroupChanged: (value) {
+                        final selectedGroup = groupsList.firstWhere(
+                          (group) => group.key == (value ?? ''),
+                          orElse: () =>
+                              const MapEntry(_otherGroupId, _otherGroupName),
+                        );
 
-                    _calculateDebt();
-                  }
-                },
-                onSelectContractDate: () =>
-                    _selectDate(_contractDateController),
-                onSelectFirstInstallmentDate: () =>
-                    _selectDate(_firstInstallmentDateController),
-              ),
-              SizedBox(height: 24.h),
-              ElevatedButton(
-                onPressed: _showConfirmDialog,
-                child: Text(appLocalizations.save),
-              ),
-              SizedBox(height: 16.h),
-            ],
+                        setState(() {
+                          _selectedGroupId = selectedGroup.key;
+                          _selectedGroupName = selectedGroup.value;
+                        });
+                      },
+                      onImageChanged: (image) {
+                        setState(() {
+                          _selectedImage = image;
+                        });
+                      },
+                      nameController: _nameController,
+                      phoneNumber1Controller: _phoneNumber1Controller,
+                      phoneNumber2Controller: _phoneNumber2Controller,
+                      addressController: _addressController,
+                    );
+                  },
+                ),
+                SizedBox(height: 16.h),
+                ContractInformationCard(
+                  contractDateController: _contractDateController,
+                  contractNameController: _contractNameController,
+                  purchasePriceController: _purchasePriceController,
+                  installmentAmountController: _installmentAmountController,
+                  firstInstallmentDateController:
+                      _firstInstallmentDateController,
+                  descriptionController: _descriptionController,
+                  advancePaymentController: _advancePaymentController,
+                  totalCostController: _totalCostController,
+                  debtAmountController: _debtAmountController,
+                  installmentType: _installmentType,
+                  installmentsCount: _calculateInstallmentsCount(),
+                  onInstallmentTypeChanged: (value) {
+                    if (value != null) {
+                      setState(() {
+                        _installmentType = value;
+                      });
+
+                      _calculateDebt();
+                    }
+                  },
+                  onSelectContractDate: () =>
+                      _selectDate(_contractDateController),
+                  onSelectFirstInstallmentDate: () =>
+                      _selectDate(_firstInstallmentDateController),
+                ),
+                SizedBox(height: 24.h),
+                ElevatedButton(
+                  onPressed: _showConfirmDialog,
+                  child: Text(appLocalizations.save),
+                ),
+                SizedBox(height: 16.h),
+              ],
+            ),
           ),
         ),
       ),

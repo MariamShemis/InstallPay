@@ -58,7 +58,7 @@ class GroupDetailsSummary extends StatelessWidget {
 
     final initialChar = group.collectorName.isNotEmpty
         ? group.collectorName.trim()[0].toUpperCase()
-        : 'G';
+        : 'U';
     final groupStatus = group.status(context).trim().toLowerCase();
     String statusLabel;
 
@@ -75,13 +75,16 @@ class GroupDetailsSummary extends StatelessWidget {
       default:
         statusLabel = l10n.unpaid;
     }
-
     final statusColor = groupStatus == 'paid'
         ? (isDark ? ColorManager.darkAccentGreen1 : ColorManager.green)
         : groupStatus == 'overdue'
-        ? ColorManager.red
+        ? (isDark ? ColorManager.redErrorDark : ColorManager.red)
         : groupStatus == 'due'
         ? ColorManager.warningOrange
+        : groupStatus == 'unpaid'
+        ? (isDark
+              ? ColorManager.unPaidDarkColor
+              : ColorManager.unPaidLightColor)
         : ColorManager.red;
 
     final statusBackground = statusColor.withOpacity(0.12);
@@ -225,7 +228,9 @@ class GroupDetailsSummary extends StatelessWidget {
                         Text(
                           '$overdueCount ${l10n.due}',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: ColorManager.red,
+                            color: isDark
+                                ? ColorManager.redErrorDark
+                                : ColorManager.red,
                             fontWeight: FontWeight.bold,
                             fontSize: 11.sp,
                           ),

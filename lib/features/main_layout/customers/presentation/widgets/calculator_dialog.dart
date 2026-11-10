@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/l10n/app_localizations.dart';
 
 class CalculatorDialog extends StatefulWidget {
   const CalculatorDialog({super.key});
@@ -108,17 +109,20 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark ? ColorManager.darkSurface : ColorManager.white;
-    final numBtnColor = isDark ? ColorManager.darkSurfaceVariant : ColorManager.greyLight;
+    final numBtnColor = isDark
+        ? ColorManager.darkSurfaceVariant
+        : ColorManager.greyLight;
     final opBtnColor = isDark ? ColorManager.green : ColorManager.primaryColor;
-    final equalsBtnColor = isDark ? ColorManager.darkAccentGreen : ColorManager.darkAccentGreen;
+    final equalsBtnColor = isDark
+        ? ColorManager.darkAccentGreen
+        : ColorManager.darkAccentGreen;
     final textColor = isDark ? ColorManager.white : ColorManager.black;
 
     return Dialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24.r),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24.r)),
       backgroundColor: bgColor,
       insetPadding: REdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: Padding(
@@ -152,7 +156,11 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
                       });
                     }
                   },
-                  icon: Icon(Icons.backspace_outlined, size: 22.r, color: textColor),
+                  icon: Icon(
+                    Icons.backspace_outlined,
+                    size: 22.r,
+                    color: textColor,
+                  ),
                 ),
               ],
             ),
@@ -221,34 +229,73 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
               ),
             ),
             SizedBox(height: 16.h),
-            // Footer Actions in English
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+            // Footer Actions (مترجمة بالكامل عبر AppLocalizations)
+            Wrap(
+              alignment: WrapAlignment.spaceAround,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4.w,
+              runSpacing: 4.h,
               children: [
                 TextButton(
                   onPressed: _clear,
-                  child: const Text(
-                    'Clear',
-                    style: TextStyle(color: ColorManager.red, fontWeight: FontWeight.w600),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 8.w,
+                      vertical: 4.h,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    l10n.clear,
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: ColorManager.red,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(context),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 8.w,
+                      vertical: 4.h,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   child: Text(
-                    'Cancel',
-                    style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+                    l10n.cancel,
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: textColor,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 TextButton(
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: _result));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Copied to clipboard')),
+                      SnackBar(content: Text(l10n.copiedToClipboard)),
                     );
                   },
-                  child: const Text(
-                    'Copy to clipboard',
-                    style: TextStyle(color: ColorManager.darkAccentGreen, fontWeight: FontWeight.w600),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 8.w,
+                      vertical: 4.h,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    l10n.copyToClipboard,
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: ColorManager.darkAccentGreen,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -311,9 +358,9 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
           alignment: Alignment.center,
           decoration: isSelected
               ? BoxDecoration(
-            borderRadius: BorderRadius.circular(16.r),
-            border: Border.all(color: ColorManager.white, width: 2.w),
-          )
+                  borderRadius: BorderRadius.circular(16.r),
+                  border: Border.all(color: ColorManager.white, width: 2.w),
+                )
               : null,
           child: Text(
             op,

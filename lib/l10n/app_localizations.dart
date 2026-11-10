@@ -1043,6 +1043,12 @@ abstract class AppLocalizations {
   /// **'Today Collection'**
   String get todayCollection;
 
+  /// No description provided for @customer.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer'**
+  String get customer;
+
   /// No description provided for @active.
   ///
   /// In en, this message translates to:
@@ -2270,7 +2276,7 @@ abstract class AppLocalizations {
   /// No description provided for @overdueCustomers.
   ///
   /// In en, this message translates to:
-  /// **'Overdue Customers'**
+  /// **'Overdue customers'**
   String get overdueCustomers;
 
   /// No description provided for @editGroup.
@@ -2500,6 +2506,240 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Outstanding Customer Balance'**
   String get trackerOutstandingBalance;
+
+  /// No description provided for @deleteTransaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete transaction'**
+  String get deleteTransaction;
+
+  /// No description provided for @confirmDeleteTransaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you want to delete this transaction?'**
+  String get confirmDeleteTransaction;
+
+  /// No description provided for @editTransaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit transaction'**
+  String get editTransaction;
+
+  /// No description provided for @enterValidAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid amount greater than zero'**
+  String get enterValidAmount;
+
+  /// No description provided for @enterIncomeOrExpense.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an income amount or an expense amount'**
+  String get enterIncomeOrExpense;
+
+  /// No description provided for @saveTransactionError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the transaction. Please try again.'**
+  String get saveTransactionError;
+
+  /// No description provided for @saving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving...'**
+  String get saving;
+
+  /// No description provided for @addPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Photo'**
+  String get addPhoto;
+
+  /// No description provided for @changePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Change Photo'**
+  String get changePhoto;
+
+  /// No description provided for @imageSelectionError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not select image. Please try again.'**
+  String get imageSelectionError;
+
+  /// No description provided for @financialPrivacyActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Financial Privacy Active'**
+  String get financialPrivacyActive;
+
+  /// No description provided for @financialPrivacyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account balances and transaction totals are currently hidden for security.'**
+  String get financialPrivacyDescription;
+
+  /// No description provided for @showDashboardDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Dashboard Details'**
+  String get showDashboardDetails;
+
+  /// No description provided for @dataSafe.
+  ///
+  /// In en, this message translates to:
+  /// **'Data Safe'**
+  String get dataSafe;
+
+  /// No description provided for @protectedMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Protected Mode'**
+  String get protectedMode;
+
+  /// No description provided for @private.
+  ///
+  /// In en, this message translates to:
+  /// **'Private'**
+  String get private;
+
+  /// No description provided for @sessionShield.
+  ///
+  /// In en, this message translates to:
+  /// **'Session Shield'**
+  String get sessionShield;
+
+  /// No description provided for @clear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clear;
+
+  /// No description provided for @copyToClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy to clipboard'**
+  String get copyToClipboard;
+
+  /// No description provided for @copiedToClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard'**
+  String get copiedToClipboard;
+
+  /// No description provided for @restoreBackupPromptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore backup?'**
+  String get restoreBackupPromptTitle;
+
+  /// No description provided for @restoreBackupPromptDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Restoring this backup will replace your current app records. This action cannot be undone.'**
+  String get restoreBackupPromptDescription;
+
+  /// No description provided for @restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get restore;
+
+  /// No description provided for @noBackupCreatedYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No backup created yet'**
+  String get noBackupCreatedYet;
+
+  /// No description provided for @lastBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Last backup'**
+  String get lastBackup;
+
+  /// No description provided for @notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifications;
+
+  /// No description provided for @notificationsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No notifications yet'**
+  String get notificationsEmpty;
+
+  /// No description provided for @notificationsLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load notifications'**
+  String get notificationsLoadError;
+
+  /// No description provided for @otherGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get otherGroup;
+
+  /// No description provided for @customersDueToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Customers due today'**
+  String get customersDueToday;
+
+  /// No description provided for @paid_Amount.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid amount'**
+  String get paid_Amount;
+
+  /// No description provided for @paymentDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment date'**
+  String get paymentDate;
+
+  /// No description provided for @adjusted.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjusted'**
+  String get adjusted;
+
+  /// No description provided for @paymentRecordedSuccessfully.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment saved successfully'**
+  String get paymentRecordedSuccessfully;
+
+  /// No description provided for @collectionHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection History'**
+  String get collectionHistory;
+
+  /// No description provided for @noCollectionsRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'No collections have been recorded yet.'**
+  String get noCollectionsRecorded;
+
+  /// No description provided for @customersCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} customers'**
+  String customersCount(int count);
+
+  /// No description provided for @totalCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Collection'**
+  String get totalCollection;
+
+  /// No description provided for @noOverdueCustomers.
+  ///
+  /// In en, this message translates to:
+  /// **'No overdue customers'**
+  String get noOverdueCustomers;
 
   /// No description provided for @edit.
   ///

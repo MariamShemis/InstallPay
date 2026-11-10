@@ -25,9 +25,7 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
         ? ColorManager.darkAccentGreen
         : ColorManager.green;
 
-    final expenseColor = isDark
-        ? ColorManager.redErrorDark
-        : ColorManager.red;
+    final expenseColor = isDark ? ColorManager.redErrorDark : ColorManager.red;
 
     final incomeBackground = isDark
         ? ColorManager.darkGreenContainer
@@ -43,9 +41,7 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
         ? incomeBackground
         : expenseBackground;
 
-    final cardColor = isDark
-        ? ColorManager.darkSurface
-        : ColorManager.white;
+    final cardColor = isDark ? ColorManager.darkSurface : ColorManager.white;
 
     final borderColor = isDark
         ? ColorManager.darkSurfaceVariant
@@ -57,10 +53,7 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(
-          color: borderColor,
-          width: 1.w,
-        ),
+        border: Border.all(color: borderColor, width: 1.w),
         boxShadow: [
           BoxShadow(
             color: isDark
@@ -98,9 +91,7 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
                   style: GoogleFonts.inter(
                     fontSize: 14.sp,
                     fontWeight: FontWeight.bold,
-                    color: isDark
-                        ? ColorManager.white
-                        : ColorManager.navyText,
+                    color: isDark ? ColorManager.white : ColorManager.navyText,
                   ),
                 ),
               ),
@@ -142,17 +133,11 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
           SizedBox(height: 12.h),
           Container(
             width: double.infinity,
-            padding: REdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 12,
-            ),
+            padding: REdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               color: netBackground,
               borderRadius: BorderRadius.circular(14.r),
-              border: Border.all(
-                color: netColor.withOpacity(0.25),
-                width: 1.w,
-              ),
+              border: Border.all(color: netColor.withOpacity(0.25), width: 1.w),
             ),
             child: Row(
               children: [
@@ -229,10 +214,7 @@ class _SummaryItem extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(15.r),
-        border: Border.all(
-          color: color.withOpacity(0.22),
-          width: 1.w,
-        ),
+        border: Border.all(color: color.withOpacity(0.22), width: 1.w),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,11 +240,7 @@ class _SummaryItem extends StatelessWidget {
                   color: color.withOpacity(0.14),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  icon,
-                  color: color,
-                  size: 14.r,
-                ),
+                child: Icon(icon, color: color, size: 14.r),
               ),
             ],
           ),

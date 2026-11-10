@@ -483,6 +483,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get todayCollection => 'تحصيل اليوم';
 
   @override
+  String get customer => 'العميل';
+
+  @override
   String get active => 'نشط';
 
   @override
@@ -1121,7 +1124,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get completedCustomers => 'العملاء المكتملون';
 
   @override
-  String get overdueCustomers => 'العملاء المتأخرون';
+  String get overdueCustomers => 'عملاء متأخرون في السداد';
 
   @override
   String get editGroup => 'تعديل الجروب';
@@ -1236,6 +1239,125 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get trackerOutstandingBalance => 'رصيد العملاء المستحق';
+
+  @override
+  String get deleteTransaction => 'حذف العملية';
+
+  @override
+  String get confirmDeleteTransaction => 'هل أنت متأكد من حذف هذه العملية؟';
+
+  @override
+  String get editTransaction => 'تعديل العملية';
+
+  @override
+  String get enterValidAmount => 'أدخل مبلغًا صحيحًا أكبر من صفر';
+
+  @override
+  String get enterIncomeOrExpense => 'أدخل مبلغ الدخل أو مبلغ المصروفات';
+
+  @override
+  String get saveTransactionError => 'لم نتمكن من حفظ العملية. حاول مرة أخرى.';
+
+  @override
+  String get saving => 'جاري الحفظ...';
+
+  @override
+  String get addPhoto => 'إضافة صورة';
+
+  @override
+  String get changePhoto => 'تغيير الصورة';
+
+  @override
+  String get imageSelectionError => 'تعذر اختيار الصورة. يرجى المحاولة مرة أخرى.';
+
+  @override
+  String get financialPrivacyActive => 'الخصوصية المالية مفعلة';
+
+  @override
+  String get financialPrivacyDescription => 'أرصدة حساباتك وإجماليات المعاملات مخفية حالياً لأسباب أمنية ولحماية الخصوصية.';
+
+  @override
+  String get showDashboardDetails => 'إظهار تفاصيل لوحة التحكم';
+
+  @override
+  String get dataSafe => 'بيانات آمنة';
+
+  @override
+  String get protectedMode => 'وضع محمي';
+
+  @override
+  String get private => 'خاص';
+
+  @override
+  String get sessionShield => 'درع الجلسة';
+
+  @override
+  String get clear => 'مسح';
+
+  @override
+  String get copyToClipboard => 'نسخ إلى الحافظة';
+
+  @override
+  String get copiedToClipboard => 'تم النسخ إلى الحافظة';
+
+  @override
+  String get restoreBackupPromptTitle => 'استعادة النسخة الاحتياطية؟';
+
+  @override
+  String get restoreBackupPromptDescription => 'استعادة هذه النسخة ستؤدي إلى استبدال سجلات التطبيق الحالية. لا يمكن التراجع عن هذا الإجراء.';
+
+  @override
+  String get restore => 'استعادة';
+
+  @override
+  String get noBackupCreatedYet => 'لم يتم إنشاء نسخة احتياطية بعد';
+
+  @override
+  String get lastBackup => 'آخر نسخة احتياطية';
+
+  @override
+  String get notifications => 'الإشعارات';
+
+  @override
+  String get notificationsEmpty => 'لا توجد إشعارات حتى الآن';
+
+  @override
+  String get notificationsLoadError => 'تعذر تحميل الإشعارات';
+
+  @override
+  String get otherGroup => 'أخرى';
+
+  @override
+  String get customersDueToday => 'عملاء مستحق عليهم الدفع اليوم';
+
+  @override
+  String get paid_Amount => 'المبلغ المدفوع';
+
+  @override
+  String get paymentDate => 'تاريخ الدفع';
+
+  @override
+  String get adjusted => 'تمت التسوية';
+
+  @override
+  String get paymentRecordedSuccessfully => 'تم حفظ الدفعة بنجاح';
+
+  @override
+  String get collectionHistory => 'سجل التحصيل';
+
+  @override
+  String get noCollectionsRecorded => 'لم يتم تسجيل أي تحصيل حتى الآن.';
+
+  @override
+  String customersCount(int count) {
+    return '$count عميل';
+  }
+
+  @override
+  String get totalCollection => 'إجمالي التحصيل';
+
+  @override
+  String get noOverdueCustomers => 'لا يوجد عملاء متأخرون';
 
   @override
   String get edit => 'تعديل';

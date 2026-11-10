@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+
 import 'package:smart_installment_management/core/costants/color_manager.dart';
 import 'package:smart_installment_management/features/main_layout/tracker/data/model/income_expense_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
@@ -9,11 +10,13 @@ import 'package:smart_installment_management/l10n/app_localizations.dart';
 class TrackerTransactionCard extends StatelessWidget {
   final IncomeExpenseModel record;
   final VoidCallback onDelete;
+  final VoidCallback onEdit;
 
   const TrackerTransactionCard({
     super.key,
     required this.record,
     required this.onDelete,
+    required this.onEdit,
   });
 
   @override
@@ -21,25 +24,18 @@ class TrackerTransactionCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final incomeColor = isDark
-        ? ColorManager.darkAccentGreen1
-        : ColorManager.green;
+    final incomeColor =
+    isDark ? ColorManager.darkAccentGreen1 : ColorManager.green;
+    final expenseColor =
+    isDark ? ColorManager.redErrorDark : ColorManager.red;
+    final cardColor = isDark ? ColorManager.darkSurface : ColorManager.white;
+    final borderColor =
+    isDark ? ColorManager.darkSurfaceVariant : ColorManager.blueLightTint;
+    final iconBackground =
+    isDark ? ColorManager.darkSurfaceVariant : ColorManager.blueSoftBackground;
 
-    final expenseColor = isDark
-        ? ColorManager.redErrorDark
-        : ColorManager.red;
-
-    final cardColor = isDark
-        ? ColorManager.darkSurface
-        : ColorManager.white;
-
-    final borderColor = isDark
-        ? ColorManager.darkSurfaceVariant
-        : ColorManager.blueLightTint;
-
-    final iconBackground = isDark
-        ? ColorManager.darkSurfaceVariant
-        : ColorManager.blueSoftBackground;
+    final hasPhone = record.phoneNumber?.trim().isNotEmpty == true;
+    final hasImage = record.imageUrl?.trim().isNotEmpty == true;
 
     return Container(
       margin: REdgeInsets.only(bottom: 12),
@@ -47,30 +43,27 @@ class TrackerTransactionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(17.r),
-        border: Border.all(
-          color: borderColor,
-          width: 1.w,
-        ),
+        border: Border.all(color: borderColor, width: 1.w),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 42.w,
-                height: 42.w,
-                decoration: BoxDecoration(
-                  color: iconBackground,
-                  borderRadius: BorderRadius.circular(13.r),
-                ),
-                child: Icon(
+              CircleAvatar(
+                radius: 22.r,
+                backgroundColor: iconBackground,
+                backgroundImage:
+                hasImage ? NetworkImage(record.imageUrl!) : null,
+                child: !hasImage
+                    ? Icon(
                   Icons.person_outline_rounded,
                   color: isDark
                       ? ColorManager.darkAccentGreen
                       : ColorManager.primaryColor,
                   size: 21.r,
-                ),
+                )
+                    : null,
               ),
               SizedBox(width: 11.w),
               Expanded(
@@ -86,28 +79,43 @@ class TrackerTransactionCard extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    SizedBox(height: 3.h),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.phone_outlined,
-                          size: 13.r,
-                          color: isDark
-                              ? ColorManager.darkSlateText
-                              : ColorManager.greySecondaryText,
-                        ),
-                        SizedBox(width: 4.w),
-                        Expanded(
-                          child: Text(
-                            record.phoneNumber,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
+                    if (hasPhone) ...[
+                      SizedBox(height: 3.h),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.phone_outlined,
+                            size: 13.r,
+                            color: isDark
+                                ? ColorManager.darkSlateText
+                                : ColorManager.greySecondaryText,
                           ),
-                        ),
-                      ],
-                    ),
+                          SizedBox(width: 4.w),
+                          Expanded(
+                            child: Text(
+                              record.phoneNumber!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
+                ),
+              ),
+              IconButton(
+                onPressed: onEdit,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.edit_outlined,
+                  color: isDark
+                      ? ColorManager.darkAccentGreen
+                      : ColorManager.primaryColor,
+                  size: 21.r,
                 ),
               ),
               IconButton(
@@ -117,9 +125,7 @@ class TrackerTransactionCard extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 icon: Icon(
                   Icons.delete_outline_rounded,
-                  color: isDark
-                      ? ColorManager.redErrorDark
-                      : ColorManager.red,
+                  color: isDark ? ColorManager.redErrorDark : ColorManager.red,
                   size: 21.r,
                 ),
               ),
@@ -158,14 +164,11 @@ class TrackerTransactionCard extends StatelessWidget {
                 ),
             ],
           ),
-          if (record.reason.isNotEmpty) ...[
+          if (record.reason?.trim().isNotEmpty == true) ...[
             SizedBox(height: 11.h),
             Container(
               width: double.infinity,
-              padding: REdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 8,
-              ),
+              padding: REdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
                 color: isDark
                     ? ColorManager.darkSurfaceVariant
@@ -184,7 +187,7 @@ class TrackerTransactionCard extends StatelessWidget {
                   SizedBox(width: 7.w),
                   Expanded(
                     child: Text(
-                      record.reason,
+                      record.reason!,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -199,10 +202,7 @@ class TrackerTransactionCard extends StatelessWidget {
           SizedBox(height: 2.h),
           Text(
             l10n.transactionDetails,
-            style: const TextStyle(
-              fontSize: 0,
-              height: 0,
-            ),
+            style: const TextStyle(fontSize: 0, height: 0),
           ),
         ],
       ),
@@ -235,11 +235,7 @@ class _AmountInfo extends StatelessWidget {
               ? MainAxisAlignment.end
               : MainAxisAlignment.start,
           children: [
-            Icon(
-              icon,
-              color: color,
-              size: 14.r,
-            ),
+            Icon(icon, color: color, size: 14.r),
             SizedBox(width: 4.w),
             Text(
               amount,

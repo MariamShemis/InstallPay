@@ -8,6 +8,7 @@ import 'package:smart_installment_management/features/app_startup_auth_screen/ap
 import 'package:smart_installment_management/features/auth/presentation/view/forget_password.dart';
 import 'package:smart_installment_management/features/auth/presentation/view/login_screen.dart';
 import 'package:smart_installment_management/features/auth/presentation/view/register_screen.dart';
+import 'package:smart_installment_management/features/backup_restore/data/cubit/backup_restore_cubit.dart';
 import 'package:smart_installment_management/features/backup_restore/presentation/view/backup_restore_screen.dart';
 import 'package:smart_installment_management/features/customer_details&pay/presentation/view/customer_details_screen.dart';
 import 'package:smart_installment_management/features/edit_profile/data/cubit/edit_profile_cubit.dart';
@@ -22,6 +23,8 @@ import 'package:smart_installment_management/features/main_layout/groups/data/mo
 import 'package:smart_installment_management/features/main_layout/home/data/cubit/home_cubit.dart';
 import 'package:smart_installment_management/features/main_layout/main_layout.dart';
 import 'package:smart_installment_management/features/main_layout/profile/data/cubit/profile_cubit.dart';
+import 'package:smart_installment_management/features/notifications/data/cubit/notifications_cubit.dart';
+import 'package:smart_installment_management/features/notifications/presentation/view/notifications_screen.dart';
 import 'package:smart_installment_management/features/splash_screen/splash_screen.dart';
 import 'package:smart_installment_management/features/verify_email/data/cubit/verify_email_cubit.dart';
 import 'package:smart_installment_management/features/verify_email/presentation/view/verify_email_screen.dart';
@@ -136,17 +139,33 @@ abstract class RoutesGenerator {
         }
       case AppRoutes.backUp:
         {
-          return CupertinoPageRoute(builder: (_) => BackupRestoreScreen());
+          return CupertinoPageRoute(
+            builder: (_) => BlocProvider(
+              create: (_) => BackupRestoreCubit()..loadLastBackupDate(),
+              child: BackupRestoreScreen(),
+            ),
+          );
         }
       case AppRoutes.groupDetails:
-        final group = settings.arguments as GroupModel;
+        {
+          final group = settings.arguments as GroupModel;
 
-        return CupertinoPageRoute(
-          builder: (_) => BlocProvider(
-            create: (context) => GroupDetailsCubit(),
-            child: GroupDetailsPage(group: group),
-          ),
-        );
+          return CupertinoPageRoute(
+            builder: (_) => BlocProvider(
+              create: (context) => GroupDetailsCubit(),
+              child: GroupDetailsPage(group: group),
+            ),
+          );
+        }
+      case AppRoutes.notifications:
+        {
+          return CupertinoPageRoute(
+            builder: (_) => BlocProvider(
+              create: (_) => NotificationsCubit(),
+              child: const NotificationsScreen(),
+            ),
+          );
+        }
     }
     return null;
   }

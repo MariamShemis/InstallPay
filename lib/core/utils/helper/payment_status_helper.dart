@@ -6,6 +6,7 @@ class PaymentStatusHelper {
   static const String unpaid = 'unpaid';
   static const String due = 'due';
   static const String overdue = 'overdue';
+  static const String zero = 'zero';
 
   static DateTime? parseDate(String value) {
     final text = value.trim();
@@ -56,6 +57,7 @@ class PaymentStatusHelper {
       };
 
       final monthText = words[1].toLowerCase();
+
       final month =
           months[monthText.substring(
             0,
@@ -75,7 +77,12 @@ class PaymentStatusHelper {
   }
 
   static String installmentStatus(InstallmentModel installment) {
-    if (installment.isPaid || installment.remainingAmount <= 0) {
+    if (installment.amount <= 0.001 && installment.paidAmount <= 0.001) {
+      return zero;
+    }
+
+    if (installment.isPaid ||
+        (installment.amount > 0 && installment.remainingAmount <= 0.001)) {
       return paid;
     }
 
@@ -99,45 +106,48 @@ class PaymentStatusHelper {
   static CustomerModel updateCustomer(CustomerModel customer) {
     final updatedSchedule = <InstallmentModel>[];
 
-    // Update the status and payment flag of every installment.
     for (final installment in customer.schedule) {
+      final isZeroAmount =
+          installment.amount <= 0.001 && installment.paidAmount <= 0.001;
+
       final isFullyPaid =
-          installment.isPaid || installment.remainingAmount <= 0;
+          !isZeroAmount &&
+          (installment.isPaid || installment.remainingAmount <= 0.001);
 
       updatedSchedule.add(
         installment.copyWith(
           isPaid: isFullyPaid,
-          status: isFullyPaid ? paid : statusForDate(installment.dueDate),
+          status: isZeroAmount
+              ? zero
+              : isFullyPaid
+              ? paid
+              : statusForDate(installment.dueDate),
         ),
       );
     }
 
     final updatedCustomer = customer.copyWith(schedule: updatedSchedule);
 
-    // The customer is fully paid only when the actual remaining
-    // contract amount is zero.
-    if (updatedCustomer.remainingValue <= 0) {
+    if (updatedCustomer.remainingValue <= 0.001) {
       return updatedCustomer.copyWith(status: paid, nextDueDate: '');
     }
 
     final outstandingDates = <String>[];
 
-    // An unpaid down payment is also an outstanding payment.
     if (updatedCustomer.downPayment > 0 && !updatedCustomer.isDownPaymentPaid) {
       outstandingDates.add(updatedCustomer.contractDate);
     }
 
-    // Include only installments that still have an amount to pay.
     for (final installment in updatedSchedule) {
-      if (!installment.isPaid && installment.remainingAmount > 0) {
+      if (!installment.isPaid &&
+          installment.amount > 0.001 &&
+          installment.remainingAmount > 0.001) {
         outstandingDates.add(installment.dueDate);
       }
     }
 
-    // Ignore invalid dates.
     outstandingDates.removeWhere((date) => parseDate(date) == null);
 
-    // Sort from the earliest due date to the latest.
     outstandingDates.sort((first, second) {
       return parseDate(first)!.compareTo(parseDate(second)!);
     });
@@ -149,7 +159,6 @@ class PaymentStatusHelper {
     final nextDueDate = outstandingDates.first;
     var customerStatus = unpaid;
 
-    // Overdue has priority over Due, which has priority over Unpaid.
     for (final date in outstandingDates) {
       final dateStatus = statusForDate(date);
 

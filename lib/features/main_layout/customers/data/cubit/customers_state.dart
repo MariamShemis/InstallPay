@@ -4,6 +4,7 @@ import 'package:smart_installment_management/features/main_layout/groups/data/mo
 class CustomersState {
   final List<CustomerModel> allCustomers;
   final List<CustomerModel> customers;
+  final List<CustomerModel> archivedCustomers;
   final bool isLoading;
   final String errorMessage;
   final String searchQuery;
@@ -14,6 +15,7 @@ class CustomersState {
   const CustomersState({
     this.allCustomers = const [],
     this.customers = const [],
+    this.archivedCustomers = const [],
     this.isLoading = true,
     this.errorMessage = '',
     this.searchQuery = '',
@@ -25,6 +27,7 @@ class CustomersState {
   CustomersState copyWith({
     List<CustomerModel>? allCustomers,
     List<CustomerModel>? customers,
+    List<CustomerModel>? archivedCustomers,
     bool? isLoading,
     String? errorMessage,
     String? searchQuery,
@@ -41,6 +44,7 @@ class CustomersState {
       selectedFilterIndex: selectedFilterIndex ?? this.selectedFilterIndex,
       groups: groups ?? this.groups,
       selectedGroupId: selectedGroupId ?? this.selectedGroupId,
+      archivedCustomers: archivedCustomers ?? this.archivedCustomers,
     );
   }
 }

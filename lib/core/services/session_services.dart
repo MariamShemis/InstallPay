@@ -9,7 +9,7 @@ class SessionServices {
   }
 
   static bool getPrivacyHidden() {
-    return _prefs.getBool(_isPrivacyHiddenKey) ?? false;
+    return _prefs.getBool(_isPrivacyHiddenKey) ?? true;
   }
 
   static Future<void> setPrivacyHidden(bool isHidden) async {

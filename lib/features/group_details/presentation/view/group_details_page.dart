@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/routes/app_routes.dart';
 import 'package:smart_installment_management/core/utils/extensions/extensions.dart';
 import 'package:smart_installment_management/core/utils/ui_utils.dart';
 import 'package:smart_installment_management/features/group_details/data/cubit/group_details_cubit.dart';
 import 'package:smart_installment_management/features/group_details/data/cubit/group_details_state.dart';
 import 'package:smart_installment_management/features/group_details/presentation/widgets/group_details_customer_card.dart';
 import 'package:smart_installment_management/features/group_details/presentation/widgets/group_details_summary.dart';
+import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
 import 'package:smart_installment_management/features/main_layout/groups/data/model/group_model.dart';
 import 'package:smart_installment_management/features/main_layout/groups/presentation/widgets/add_group_bottom_sheet.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
@@ -34,6 +36,18 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
   void dispose() {
     _cubit.close();
     super.dispose();
+  }
+
+  Future<void> _openCustomerDetails(CustomerModel customer) async {
+    final result = await Navigator.pushNamed(
+      context,
+      AppRoutes.customerDetails,
+      arguments: customer,
+    );
+
+    if (!mounted || result != true) return;
+
+    await _cubit.loadDetails(widget.group.id);
   }
 
   Future<void> _editGroup(GroupModel group) async {
@@ -96,6 +110,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final currency = context.currencySymbol;
 
     return BlocProvider<GroupDetailsCubit>.value(
@@ -242,7 +257,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                           child: GroupDetailsCustomerCard(
                             customer: customer,
                             currency: currency,
-                            onTap: () {},
+                            onTap: () => _openCustomerDetails(customer),
                           ),
                         ),
                       ),
@@ -274,18 +289,26 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                               icon: Icon(
                                 Icons.delete_outline_rounded,
                                 size: 18.r,
-                                color: ColorManager.red,
+                                color: isDark
+                                    ? ColorManager.redErrorDark
+                                    : ColorManager.red,
                               ),
                               label: Text(
                                 l10n.delete,
-                                style: const TextStyle(
-                                  color: ColorManager.red,
+                                style: TextStyle(
+                                  color: isDark
+                                      ? ColorManager.redErrorDark
+                                      : ColorManager.red,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
                               style: OutlinedButton.styleFrom(
                                 side: BorderSide(
-                                  color: ColorManager.red.withOpacity(0.6),
+                                  color: isDark
+                                      ? ColorManager.redErrorDark.withOpacity(
+                                          0.6,
+                                        )
+                                      : ColorManager.red.withOpacity(0.6),
                                   width: 1.2.w,
                                 ),
                                 shape: const StadiumBorder(),

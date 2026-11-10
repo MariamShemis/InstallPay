@@ -11,13 +11,17 @@ class GoogleSignInServices {
 
   static bool _isInitialized = false;
 
-  static Future<void> _initializeGoogleSignIn() async {
+  static Future<void> initialize() async {
     if (_isInitialized) {
       return;
     }
 
     await GoogleSignIn.instance.initialize();
     _isInitialized = true;
+  }
+
+  static Future<void> _initializeGoogleSignIn() async {
+    await initialize();
   }
 
   static Future<UserModel?> signIn() async {
@@ -31,6 +35,7 @@ class GoogleSignInServices {
       if (e.code == GoogleSignInExceptionCode.canceled) {
         return null;
       }
+
       rethrow;
     }
 

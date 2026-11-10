@@ -19,6 +19,7 @@ class CustomersAddTextFormField extends StatelessWidget {
   final bool enabled;
   final bool multiLine;
   final bool isCurrency;
+  final bool isRequired;
 
   const CustomersAddTextFormField({
     super.key,
@@ -34,15 +35,30 @@ class CustomersAddTextFormField extends StatelessWidget {
     this.onChanged,
     this.onTap,
     this.readOnly = false,
-    this.enabled = true, 
+    this.enabled = true,
     this.multiLine = false,
     this.isCurrency = false,
+    this.isRequired = true,
   });
+
+  String? _validateField(String? value) {
+    if (validator != null) {
+      return validator!(value);
+    }
+
+    if (isRequired && (value == null || value.trim().isEmpty)) {
+      return 'This field is required';
+    }
+
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     Widget? effectiveSuffixIcon = suffixIcon;
+
     if (isCurrency) {
       effectiveSuffixIcon = Padding(
         padding: REdgeInsets.symmetric(horizontal: 12),
@@ -79,11 +95,14 @@ class CustomersAddTextFormField extends StatelessWidget {
           initialValue: initialValue,
           enabled: enabled,
           keyboardType: multiLine ? TextInputType.multiline : keyboardType,
+          textInputAction: multiLine
+              ? TextInputAction.newline
+              : TextInputAction.done,
           inputFormatters: inputFormatters,
-          validator: validator,
+          validator: _validateField,
           onChanged: onChanged,
           maxLines: multiLine ? 5 : 1,
-          minLines: multiLine ? 1 : 1,
+          minLines: 1,
           onTap: onTap,
           readOnly: readOnly,
           style: theme.textTheme.bodyLarge?.copyWith(fontSize: 14.sp),

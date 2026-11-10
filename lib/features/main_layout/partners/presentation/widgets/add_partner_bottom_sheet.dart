@@ -12,9 +12,12 @@ import 'package:smart_installment_management/l10n/app_localizations.dart';
 class AddPartnerBottomSheet extends StatefulWidget {
   final Future<bool> Function(PartnerModel partner, {File? imageFile})?
   onPartnerAdded;
+
   final PartnerModel? partnerToEdit;
   final double adminProfitMargin;
   final double secondaryProfitTotal;
+  final List<PartnerModel> existingPartners;
+  final double homeNewCapital;
 
   const AddPartnerBottomSheet({
     super.key,
@@ -22,15 +25,19 @@ class AddPartnerBottomSheet extends StatefulWidget {
     this.partnerToEdit,
     this.adminProfitMargin = 100,
     this.secondaryProfitTotal = 0,
+    this.existingPartners = const [],
+    this.homeNewCapital = 0,
   });
 
   static void show(
     BuildContext context, {
-    final Future<bool> Function(PartnerModel partner, {File? imageFile})?
+    Future<bool> Function(PartnerModel partner, {File? imageFile})?
     onPartnerAdded,
     PartnerModel? partnerToEdit,
     double adminProfitMargin = 100,
     double secondaryProfitTotal = 0,
+    List<PartnerModel> existingPartners = const [],
+    double homeNewCapital = 0,
   }) {
     showModalBottomSheet<void>(
       context: context,
@@ -39,8 +46,10 @@ class AddPartnerBottomSheet extends StatefulWidget {
       builder: (_) => AddPartnerBottomSheet(
         onPartnerAdded: onPartnerAdded,
         partnerToEdit: partnerToEdit,
-        adminProfitMargin: adminProfitMargin,
+        adminProfitMargin: 100,
         secondaryProfitTotal: secondaryProfitTotal,
+        existingPartners: existingPartners,
+        homeNewCapital: homeNewCapital,
       ),
     );
   }
@@ -84,13 +93,8 @@ class _AddPartnerBottomSheetState extends State<AddPartnerBottomSheet> {
       text: partner == null ? '' : partner.mainCapital.toString(),
     );
     _profitController = TextEditingController(
-      text: partner == null
-          ? ''
-          : partner.isAdmin
-          ? '100'
-          : partner.profitMargin.toString(),
+      text: partner == null ? '' : partner.profitMargin.toString(),
     );
-
     _capitalController.addListener(_calculateNewCapital);
     _profitController.addListener(_calculateNewCapital);
 
@@ -100,14 +104,57 @@ class _AddPartnerBottomSheetState extends State<AddPartnerBottomSheet> {
   void _calculateNewCapital() {
     final capital = double.tryParse(_capitalController.text.trim()) ?? 0;
 
-    final profit = _selectedType == PartnerType.admin
+    final profitMargin = _selectedType == PartnerType.admin
         ? 100.0
         : double.tryParse(_profitController.text.trim()) ?? 0;
+
+    final partners = <PartnerModel>[];
+
+    for (final partner in widget.existingPartners) {
+      if (_isEditing && partner.id == widget.partnerToEdit!.id) {
+        continue;
+      }
+
+      partners.add(partner);
+    }
+
+    double totalCapital = capital;
+
+    for (final partner in partners) {
+      totalCapital += partner.mainCapital;
+    }
+
+    final totalProfit = widget.homeNewCapital - totalCapital;
+
+    double secondaryNetProfit = 0;
+
+    for (final partner in partners) {
+      if (!partner.isSecondary) continue;
+
+      if (totalCapital <= 0 || totalProfit <= 0) continue;
+
+      final capitalShare = partner.mainCapital / totalCapital;
+
+      final partnerProfit =
+          capitalShare * (partner.profitMargin / 100) * totalProfit;
+
+      secondaryNetProfit += partnerProfit;
+    }
+
+    double newPartnerProfit = 0;
+
+    if (_selectedType == PartnerType.admin) {
+      newPartnerProfit = totalProfit - secondaryNetProfit;
+    } else if (totalCapital > 0 && totalProfit > 0) {
+      final capitalShare = capital / totalCapital;
+
+      newPartnerProfit = capitalShare * (profitMargin / 100) * totalProfit;
+    }
 
     if (!mounted) return;
 
     setState(() {
-      _newCapital = capital + capital * profit / 100;
+      _newCapital = capital + newPartnerProfit;
     });
   }
 
@@ -145,8 +192,6 @@ class _AddPartnerBottomSheetState extends State<AddPartnerBottomSheet> {
       _selectedType = type;
 
       if (type == PartnerType.admin) {
-        _profitController.text = widget.adminProfitMargin.toString();
-      } else if (type == PartnerType.primary) {
         _profitController.text = '100';
       } else if (!_isEditing || widget.partnerToEdit!.type != type) {
         _profitController.clear();
@@ -164,16 +209,23 @@ class _AddPartnerBottomSheetState extends State<AddPartnerBottomSheet> {
     final l10n = AppLocalizations.of(context)!;
     final capital = double.tryParse(_capitalController.text.trim());
 
-    final profit = _selectedType == PartnerType.admin
-        ? widget.adminProfitMargin
-        : double.tryParse(_profitController.text.trim());
+    final profitValue = _selectedType == PartnerType.admin
+        ? 100.0
+        : double.tryParse(_profitController.text.trim()) ?? 0;
 
     if (capital == null || capital < 0) {
       UiUtils.showToast(l10n.invalidMainCapital);
       return;
     }
 
-    if (profit == null || profit < 0 || profit > 100) {
+    if (_selectedType == PartnerType.secondary) {
+      if (profitValue < 0 || profitValue > 100) {
+        UiUtils.showToast(l10n.invalidProfitMargin);
+        return;
+      }
+    }
+
+    if (profitValue < 0 || profitValue > 100) {
       UiUtils.showToast(l10n.invalidProfitMargin);
       return;
     }
@@ -203,7 +255,7 @@ class _AddPartnerBottomSheetState extends State<AddPartnerBottomSheet> {
         address: _addressController.text.trim(),
         phone: _phoneController.text.trim(),
         mainCapital: capital,
-        profitMargin: profit,
+        profitMargin: profitValue,
         type: _selectedType,
       );
       success = await save(partner, imageFile: _selectedImage);
@@ -394,15 +446,7 @@ class _AddPartnerBottomSheetState extends State<AddPartnerBottomSheet> {
                       fieldBackground: fieldBackground,
                       textColor: textColor,
                     ),
-                    SizedBox(width: 6.w),
-                    _typeChip(
-                      label: l10n.primaryPartner,
-                      type: PartnerType.primary,
-                      accentColor: accentColor,
-                      fieldBackground: fieldBackground,
-                      textColor: textColor,
-                    ),
-                    SizedBox(width: 6.w),
+                    SizedBox(width: 8.w),
                     _typeChip(
                       label: l10n.secondaryPartner,
                       type: PartnerType.secondary,
@@ -481,11 +525,13 @@ class _AddPartnerBottomSheetState extends State<AddPartnerBottomSheet> {
                       child: _inputField(
                         label: l10n.profitMargin,
                         controller: _profitController,
-                        hint: _selectedType == PartnerType.admin ? '100' : '0',
+                        hint: _selectedType == PartnerType.admin
+                            ? widget.adminProfitMargin.toStringAsFixed(2)
+                            : '0',
+                        enabled: _selectedType == PartnerType.secondary,
                         icon: Icons.percent_rounded,
                         textColor: textColor,
                         fieldBackground: fieldBackground,
-                        enabled: _selectedType != PartnerType.admin,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
@@ -510,7 +556,6 @@ class _AddPartnerBottomSheetState extends State<AddPartnerBottomSheet> {
                     ),
                   ],
                 ),
-
                 if (_selectedType == PartnerType.admin) ...[
                   SizedBox(height: 12.h),
                   Container(
@@ -534,14 +579,13 @@ class _AddPartnerBottomSheetState extends State<AddPartnerBottomSheet> {
                         SizedBox(height: 5.h),
                         Text(
                           '${l10n.secondaryProfitTotal}: '
-                          '${widget.secondaryProfitTotal.toStringAsFixed(0)}%',
+                          '${widget.secondaryProfitTotal.toStringAsFixed(2)}%',
                           style: TextStyle(color: mutedColor, fontSize: 13.sp),
                         ),
                       ],
                     ),
                   ),
                 ],
-
                 SizedBox(height: 14.h),
                 Container(
                   width: double.infinity,

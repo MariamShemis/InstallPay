@@ -1,9 +1,14 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/installment_model.dart';
 
 class CustomerModel {
   final String id;
   final String customerName;
   final String customerPhone;
+
+  final String phoneNumber1;
+  final String phoneNumber2;
+
   final String address;
   final String groupId;
   final String groupName;
@@ -31,10 +36,16 @@ class CustomerModel {
   final List<InstallmentModel> schedule;
   final double downPaymentPaidAmount;
 
+  final bool isArchived;
+  final DateTime? archivedAt;
+  final String archiveReason;
+
   const CustomerModel({
     this.id = '',
     required this.customerName,
     required this.customerPhone,
+    this.phoneNumber1 = '',
+    this.phoneNumber2 = '',
     required this.address,
     this.groupId = '',
     required this.groupName,
@@ -57,18 +68,21 @@ class CustomerModel {
     required this.description,
     this.schedule = const [],
     this.downPaymentPaidAmount = 0,
+    this.isArchived = false,
+    this.archivedAt,
+    this.archiveReason = '',
   });
 
   double get totalPaid {
-    final collectedDownPayment = isDownPaymentPaid ? downPayment : 0.0;
-    final collectedInstallments = paidValue;
+    final collectedDownPayment = isDownPaymentPaid
+        ? downPaymentPaidAmount
+        : 0.0;
 
-    return collectedDownPayment + collectedInstallments;
+    return collectedDownPayment + paidValue;
   }
 
   double get remainingValue {
     final remaining = sellingPrice - totalPaid;
-
     return remaining > 0 ? remaining : 0.0;
   }
 
@@ -78,12 +92,20 @@ class CustomerModel {
     return (totalPaid / sellingPrice).clamp(0.0, 1.0);
   }
 
-  bool get isCompleted => remainingValue <= 0;
+  bool get isCompleted => remainingValue <= 0.001;
+
+  bool get isManuallyArchived => archiveReason == 'manual';
 
   Map<String, dynamic> toMap() {
+    final primaryPhone = phoneNumber1.trim().isNotEmpty
+        ? phoneNumber1.trim()
+        : customerPhone.trim();
+
     return {
       'customerName': customerName,
-      'customerPhone': customerPhone,
+      'customerPhone': primaryPhone,
+      'phoneNumber1': primaryPhone,
+      'phoneNumber2': phoneNumber2,
       'address': address,
       'groupId': groupId,
       'groupName': groupName,
@@ -106,6 +128,9 @@ class CustomerModel {
       'description': description,
       'schedule': schedule.map((item) => item.toMap()).toList(),
       'downPaymentPaidAmount': downPaymentPaidAmount,
+      'isArchived': isArchived,
+      'archivedAt': archivedAt,
+      'archiveReason': archiveReason,
     };
   }
 
@@ -126,10 +151,29 @@ class CustomerModel {
       }
     }
 
+    DateTime? parsedArchivedAt;
+    final rawArchivedAt = map['archivedAt'];
+
+    if (rawArchivedAt is Timestamp) {
+      parsedArchivedAt = rawArchivedAt.toDate();
+    } else if (rawArchivedAt is DateTime) {
+      parsedArchivedAt = rawArchivedAt;
+    } else if (rawArchivedAt is String) {
+      parsedArchivedAt = DateTime.tryParse(rawArchivedAt);
+    }
+
+    // Migrate old customerPhone data into phoneNumber1.
+    final oldPhone = map['customerPhone']?.toString() ?? '';
+    final savedPhone1 = map['phoneNumber1']?.toString() ?? '';
+
+    final primaryPhone = savedPhone1.trim().isNotEmpty ? savedPhone1 : oldPhone;
+
     return CustomerModel(
       id: documentId.isNotEmpty ? documentId : map['id']?.toString() ?? '',
       customerName: map['customerName']?.toString() ?? '',
-      customerPhone: map['customerPhone']?.toString() ?? '',
+      customerPhone: primaryPhone,
+      phoneNumber1: primaryPhone,
+      phoneNumber2: map['phoneNumber2']?.toString() ?? '',
       address: map['address']?.toString() ?? '',
       groupId: map['groupId']?.toString() ?? '',
       groupName: map['groupName']?.toString() ?? 'Other',
@@ -156,6 +200,9 @@ class CustomerModel {
           ((map['isDownPaymentPaid'] == true)
               ? ((map['downPayment'] as num?)?.toDouble() ?? 0)
               : 0),
+      isArchived: map['isArchived'] == true,
+      archivedAt: parsedArchivedAt,
+      archiveReason: map['archiveReason']?.toString() ?? '',
     );
   }
 
@@ -163,6 +210,8 @@ class CustomerModel {
     String? id,
     String? customerName,
     String? customerPhone,
+    String? phoneNumber1,
+    String? phoneNumber2,
     String? address,
     String? groupId,
     String? groupName,
@@ -185,11 +234,21 @@ class CustomerModel {
     String? description,
     List<InstallmentModel>? schedule,
     double? downPaymentPaidAmount,
+    bool? isArchived,
+    DateTime? archivedAt,
+    String? archiveReason,
+    bool clearArchivedAt = false,
   }) {
+    final updatedPhone1 = phoneNumber1 ?? customerPhone ?? this.phoneNumber1;
+
     return CustomerModel(
       id: id ?? this.id,
       customerName: customerName ?? this.customerName,
-      customerPhone: customerPhone ?? this.customerPhone,
+      customerPhone: updatedPhone1.isNotEmpty
+          ? updatedPhone1
+          : customerPhone ?? this.customerPhone,
+      phoneNumber1: updatedPhone1,
+      phoneNumber2: phoneNumber2 ?? this.phoneNumber2,
       address: address ?? this.address,
       groupId: groupId ?? this.groupId,
       groupName: groupName ?? this.groupName,
@@ -214,6 +273,9 @@ class CustomerModel {
       schedule: schedule ?? this.schedule,
       downPaymentPaidAmount:
           downPaymentPaidAmount ?? this.downPaymentPaidAmount,
+      isArchived: isArchived ?? this.isArchived,
+      archivedAt: clearArchivedAt ? null : archivedAt ?? this.archivedAt,
+      archiveReason: archiveReason ?? this.archiveReason,
     );
   }
 }

@@ -17,3 +17,9 @@ class InstallmentPaymentError extends InstallmentPaymentState {
 
   InstallmentPaymentError(this.message);
 }
+
+class InstallmentPaymentCustomerRefreshed extends InstallmentPaymentState {
+  final CustomerModel customer;
+
+  InstallmentPaymentCustomerRefreshed(this.customer);
+}

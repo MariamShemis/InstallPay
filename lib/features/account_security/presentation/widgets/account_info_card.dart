@@ -44,7 +44,7 @@ class AccountInfoCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(22.r),
             ),
             child: Icon(
-              Icons.shield_moon_outlined,
+              Icons.security_rounded,
               color: statusColor,
               size: 38.r,
             ),

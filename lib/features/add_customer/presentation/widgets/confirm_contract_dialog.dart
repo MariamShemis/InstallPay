@@ -140,6 +140,7 @@ class ConfirmContractDialog extends StatelessWidget {
                         primaryColor,
                       ),
                       SizedBox(height: 6.h),
+
                       _buildSummaryItem(
                         context,
                         appLocalizations.group,
@@ -154,20 +155,24 @@ class ConfirmContractDialog extends StatelessWidget {
                         customerName,
                         textSecondary,
                       ),
-                      _buildDivider(borderDivider),
-                      _buildSummaryItem(
-                        context,
-                        appLocalizations.phoneNumber,
-                        phone,
-                        textSecondary,
-                      ),
-                      _buildDivider(borderDivider),
-                      _buildSummaryItem(
-                        context,
-                        appLocalizations.address,
-                        address,
-                        textSecondary,
-                      ),
+                      if (phone.trim().isNotEmpty) ...[
+                        _buildDivider(borderDivider),
+                        _buildSummaryItem(
+                          context,
+                          appLocalizations.phoneNumber,
+                          phone,
+                          textSecondary,
+                        ),
+                      ],
+                      if (address.trim().isNotEmpty) ...[
+                        _buildDivider(borderDivider),
+                        _buildSummaryItem(
+                          context,
+                          appLocalizations.address,
+                          address,
+                          textSecondary,
+                        ),
+                      ],
                       SizedBox(height: 14.h),
                       _buildSectionTitle(
                         appLocalizations.contractDetails,
@@ -230,7 +235,7 @@ class ConfirmContractDialog extends StatelessWidget {
                         textSecondary,
                         isHighlight: true,
                       ),
-                      if (description.isNotEmpty && description != 'N/A') ...[
+                      if (description.trim().isNotEmpty) ...[
                         _buildDivider(borderDivider),
                         _buildSummaryItem(
                           context,

@@ -483,6 +483,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get todayCollection => 'Today Collection';
 
   @override
+  String get customer => 'Customer';
+
+  @override
   String get active => 'Active';
 
   @override
@@ -1121,7 +1124,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get completedCustomers => 'Completed Customers';
 
   @override
-  String get overdueCustomers => 'Overdue Customers';
+  String get overdueCustomers => 'Overdue customers';
 
   @override
   String get editGroup => 'Edit Group';
@@ -1236,6 +1239,125 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trackerOutstandingBalance => 'Outstanding Customer Balance';
+
+  @override
+  String get deleteTransaction => 'Delete transaction';
+
+  @override
+  String get confirmDeleteTransaction => 'Are you sure you want to delete this transaction?';
+
+  @override
+  String get editTransaction => 'Edit transaction';
+
+  @override
+  String get enterValidAmount => 'Enter a valid amount greater than zero';
+
+  @override
+  String get enterIncomeOrExpense => 'Enter an income amount or an expense amount';
+
+  @override
+  String get saveTransactionError => 'Could not save the transaction. Please try again.';
+
+  @override
+  String get saving => 'Saving...';
+
+  @override
+  String get addPhoto => 'Add Photo';
+
+  @override
+  String get changePhoto => 'Change Photo';
+
+  @override
+  String get imageSelectionError => 'Could not select image. Please try again.';
+
+  @override
+  String get financialPrivacyActive => 'Financial Privacy Active';
+
+  @override
+  String get financialPrivacyDescription => 'Your account balances and transaction totals are currently hidden for security.';
+
+  @override
+  String get showDashboardDetails => 'Show Dashboard Details';
+
+  @override
+  String get dataSafe => 'Data Safe';
+
+  @override
+  String get protectedMode => 'Protected Mode';
+
+  @override
+  String get private => 'Private';
+
+  @override
+  String get sessionShield => 'Session Shield';
+
+  @override
+  String get clear => 'Clear';
+
+  @override
+  String get copyToClipboard => 'Copy to clipboard';
+
+  @override
+  String get copiedToClipboard => 'Copied to clipboard';
+
+  @override
+  String get restoreBackupPromptTitle => 'Restore backup?';
+
+  @override
+  String get restoreBackupPromptDescription => 'Restoring this backup will replace your current app records. This action cannot be undone.';
+
+  @override
+  String get restore => 'Restore';
+
+  @override
+  String get noBackupCreatedYet => 'No backup created yet';
+
+  @override
+  String get lastBackup => 'Last backup';
+
+  @override
+  String get notifications => 'Notifications';
+
+  @override
+  String get notificationsEmpty => 'No notifications yet';
+
+  @override
+  String get notificationsLoadError => 'Could not load notifications';
+
+  @override
+  String get otherGroup => 'Other';
+
+  @override
+  String get customersDueToday => 'Customers due today';
+
+  @override
+  String get paid_Amount => 'Paid amount';
+
+  @override
+  String get paymentDate => 'Payment date';
+
+  @override
+  String get adjusted => 'Adjusted';
+
+  @override
+  String get paymentRecordedSuccessfully => 'Payment saved successfully';
+
+  @override
+  String get collectionHistory => 'Collection History';
+
+  @override
+  String get noCollectionsRecorded => 'No collections have been recorded yet.';
+
+  @override
+  String customersCount(int count) {
+    return '$count customers';
+  }
+
+  @override
+  String get totalCollection => 'Total Collection';
+
+  @override
+  String get noOverdueCustomers => 'No overdue customers';
 
   @override
   String get edit => 'Edit';

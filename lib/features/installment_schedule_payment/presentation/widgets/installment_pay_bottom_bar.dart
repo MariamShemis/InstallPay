@@ -4,7 +4,7 @@ import 'package:smart_installment_management/core/costants/color_manager.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
-import 'payment_options_bottom_sheet.dart'; // import
+import 'payment_options_bottom_sheet.dart';
 
 class InstallmentPayBottomBar extends StatelessWidget {
   final CustomerModel customer;
@@ -13,6 +13,8 @@ class InstallmentPayBottomBar extends StatelessWidget {
   final bool isDark;
   final String currency;
   final Function(DateTime date, double amount)? onPaymentConfirmed;
+  final VoidCallback? onArchivePressed;
+  final VoidCallback? onPdfPressed;
 
   const InstallmentPayBottomBar({
     super.key,
@@ -22,6 +24,8 @@ class InstallmentPayBottomBar extends StatelessWidget {
     required this.isDark,
     required this.currency,
     this.onPaymentConfirmed,
+    this.onArchivePressed,
+    this.onPdfPressed,
   });
 
   @override
@@ -35,8 +39,7 @@ class InstallmentPayBottomBar extends StatelessWidget {
     double itemAmount = 0;
 
     if (hasDownPayment && selectedIndex == 0) {
-      isSelectedItemPaid =
-          customer.isDownPaymentPaid || customer.downPaymentPaidAmount > 0;
+      isSelectedItemPaid = customer.isDownPaymentPaid;
       itemTitle = l10n.downPayment;
       originalDueDate = customer.contractDate.isNotEmpty
           ? customer.contractDate
@@ -47,10 +50,10 @@ class InstallmentPayBottomBar extends StatelessWidget {
 
       if (scheduleIndex >= 0 && scheduleIndex < customer.schedule.length) {
         final installment = customer.schedule[scheduleIndex];
+
         isSelectedItemPaid =
-            installment.isPaid ||
-            installment.paidAmount > 0 ||
-            installment.remainingAmount <= 0;
+            installment.isPaid || installment.remainingAmount <= 0.001;
+
         itemTitle = l10n.installmentNumber(installment.installmentNumber);
         originalDueDate = installment.dueDate;
         itemAmount = installment.amount;
@@ -72,21 +75,22 @@ class InstallmentPayBottomBar extends StatelessWidget {
                   onPressed: isSelectedItemPaid
                       ? null
                       : () {
-                          PaymentOptionsBottomSheet.show(
-                            context,
-                            title: itemTitle,
-                            originalDueDate: originalDueDate,
-                            amount: itemAmount,
-                            currency: currency,
-                            isDark: isDark,
-                            primaryColor: primaryColor,
-                            onConfirmPayment: (paymentDate, paidAmount) {
-                              if (onPaymentConfirmed != null) {
-                                onPaymentConfirmed!(paymentDate, paidAmount);
-                              }
-                            },
-                          );
-                        },
+                    PaymentOptionsBottomSheet.show(
+                      context,
+                      title: itemTitle,
+                      originalDueDate: originalDueDate,
+                      amount: itemAmount,
+                      currency: currency,
+                      isDark: isDark,
+                      primaryColor: primaryColor,
+                      onConfirmPayment: (paymentDate, paidAmount) {
+                        onPaymentConfirmed?.call(
+                          paymentDate,
+                          paidAmount,
+                        );
+                      },
+                    );
+                  },
                   icon: Icon(
                     isSelectedItemPaid
                         ? Icons.check_circle_outline_rounded
@@ -103,13 +107,13 @@ class InstallmentPayBottomBar extends StatelessWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: isSelectedItemPaid
                         ? (isDark
-                              ? const Color(0xFF334155)
-                              : const Color(0xFFCBD5E1))
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFCBD5E1))
                         : primaryColor,
                     foregroundColor: isSelectedItemPaid
                         ? (isDark
-                              ? ColorManager.darkMutedText
-                              : ColorManager.greyDark)
+                        ? ColorManager.darkMutedText
+                        : ColorManager.greyDark)
                         : Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
@@ -119,24 +123,28 @@ class InstallmentPayBottomBar extends StatelessWidget {
                 ),
               ),
             ),
-            SizedBox(width: 8.w),
-            _buildIconButton(icon: Icons.receipt_long_outlined),
             SizedBox(width: 6.w),
-            _buildIconButton(icon: Icons.picture_as_pdf_outlined),
+            _buildIconButton(
+              icon: Icons.picture_as_pdf_outlined,
+              onTap: onPdfPressed,
+            ),
             SizedBox(width: 6.w),
-            _buildIconButton(icon: Icons.archive_outlined),
+            _buildIconButton(
+              icon: Icons.archive_outlined,
+              onTap: onArchivePressed,
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildIconButton({required IconData icon}) {
+  Widget _buildIconButton({required IconData icon, VoidCallback? onTap}) {
     return InkWell(
-      onTap: () {},
+      onTap: onTap,
       borderRadius: BorderRadius.circular(12.r),
       child: Container(
-        width: 46.r,
+        width: 55.r,
         height: 46.r,
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEEF2FF),
@@ -145,7 +153,7 @@ class InstallmentPayBottomBar extends StatelessWidget {
         ),
         child: Icon(
           icon,
-          size: 18.r,
+          size: 23.r,
           color: isDark ? Colors.white : const Color(0xFF1E293B),
         ),
       ),

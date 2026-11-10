@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
@@ -17,18 +16,23 @@ class GroupDetailsCustomerCard extends StatelessWidget {
     this.onTap,
   });
 
-  String getLocalizedPaymentStatus(BuildContext context, String status) {
-    final l10n = AppLocalizations.of(context)!;
+  Color _getStatusColor(BuildContext context, String status) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     switch (status.trim().toLowerCase()) {
       case 'paid':
-        return l10n.paid;
+        return isDark ? ColorManager.darkAccentGreen1 : ColorManager.green;
       case 'overdue':
-        return l10n.overdue;
+        return isDark ? ColorManager.redErrorDark : ColorManager.red;
       case 'due':
-        return l10n.due;
+        return ColorManager.warningOrange;
+      case 'unpaid':
+        return isDark
+            ? ColorManager.unPaidDarkColor
+            : ColorManager.unPaidLightColor;
       default:
-        return l10n.unpaid;
+        return ColorManager.red;
     }
   }
 
@@ -36,6 +40,7 @@ class GroupDetailsCustomerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final l10n = AppLocalizations.of(context)!;
 
     final progress = customer.paymentProgress.clamp(0.0, 1.0);
     final isCompleted = customer.isCompleted;
@@ -52,9 +57,7 @@ class GroupDetailsCustomerCard extends StatelessWidget {
         ? ColorManager.darkSurfaceVariant
         : ColorManager.blueLightTint;
 
-    final cardColor = isDark
-        ? ColorManager.darkSurface
-        : ColorManager.white;
+    final cardColor = isDark ? ColorManager.darkSurface : ColorManager.white;
 
     final secondaryBg = isDark
         ? ColorManager.darkSurfaceVariant
@@ -63,6 +66,26 @@ class GroupDetailsCustomerCard extends StatelessWidget {
     final collectedBg = isDark
         ? ColorManager.darkGreenContainer
         : ColorManager.greenOpacity10;
+
+    final statusColor = _getStatusColor(context, customer.status);
+    final statusBgColor = statusColor.withOpacity(0.12);
+
+    String localizedStatusText;
+    switch (customer.status.trim().toLowerCase()) {
+      case 'paid':
+        localizedStatusText = l10n.paid;
+        break;
+      case 'overdue':
+        localizedStatusText = l10n.overdue;
+        break;
+      case 'due':
+        localizedStatusText = l10n.due;
+        break;
+      case 'unpaid':
+      default:
+        localizedStatusText = l10n.unpaid;
+        break;
+    }
 
     return Material(
       color: cardColor,
@@ -90,10 +113,10 @@ class GroupDetailsCustomerCard extends StatelessWidget {
                         : null,
                     child: customer.imageUrl.isEmpty
                         ? Icon(
-                      Icons.person_outline_rounded,
-                      color: primaryColor,
-                      size: 22.r,
-                    )
+                            Icons.person_outline_rounded,
+                            color: primaryColor,
+                            size: 22.r,
+                          )
                         : null,
                   ),
                   SizedBox(width: 10.w),
@@ -113,7 +136,7 @@ class GroupDetailsCustomerCard extends StatelessWidget {
                         SizedBox(height: 2.h),
                         Text(
                           customer.contractName.isEmpty
-                              ? AppLocalizations.of(context)!.contract
+                              ? l10n.contract
                               : customer.contractName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -123,20 +146,15 @@ class GroupDetailsCustomerCard extends StatelessWidget {
                     ),
                   ),
                   Container(
-                    padding: REdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
+                    padding: REdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: isCompleted
-                          ? greenColor.withOpacity(0.12)
-                          : primaryColor.withOpacity(0.10),
+                      color: statusBgColor,
                       borderRadius: BorderRadius.circular(20.r),
                     ),
                     child: Text(
-                      getLocalizedPaymentStatus(context, customer.status),
+                      localizedStatusText,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: isCompleted ? greenColor : primaryColor,
+                        color: statusColor,
                         fontWeight: FontWeight.bold,
                         fontSize: 11.sp,
                       ),
@@ -149,7 +167,7 @@ class GroupDetailsCustomerCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: _AmountBox(
-                      title: AppLocalizations.of(context)!.totalValue,
+                      title: l10n.totalValue,
                       value: customer.sellingPrice,
                       currency: currency,
                       bgColor: secondaryBg,
@@ -159,7 +177,7 @@ class GroupDetailsCustomerCard extends StatelessWidget {
                   SizedBox(width: 6.w),
                   Expanded(
                     child: _AmountBox(
-                      title: AppLocalizations.of(context)!.collected,
+                      title: l10n.collected,
                       value: customer.totalPaid,
                       currency: currency,
                       bgColor: collectedBg,
@@ -169,7 +187,7 @@ class GroupDetailsCustomerCard extends StatelessWidget {
                   SizedBox(width: 6.w),
                   Expanded(
                     child: _AmountBox(
-                      title: AppLocalizations.of(context)!.debt,
+                      title: l10n.debt,
                       value: customer.remainingValue,
                       currency: currency,
                       bgColor: secondaryBg,
@@ -219,9 +237,7 @@ class _AmountBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final valStr = value
-        .toStringAsFixed(2)
-        .replaceFirst(RegExp(r'\.00$'), '');
+    final valStr = value.toStringAsFixed(2).replaceFirst(RegExp(r'\.00$'), '');
 
     return Container(
       padding: REdgeInsets.symmetric(vertical: 8, horizontal: 6),
@@ -235,9 +251,7 @@ class _AmountBox extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 10.sp,
-            ),
+            style: theme.textTheme.bodySmall?.copyWith(fontSize: 10.sp),
           ),
           SizedBox(height: 4.h),
           FittedBox(

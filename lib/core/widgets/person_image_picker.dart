@@ -1,10 +1,10 @@
-
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/l10n/app_localizations.dart';
 
 class PersonImagePicker extends StatefulWidget {
   final String? imageUrl;
@@ -19,8 +19,7 @@ class PersonImagePicker extends StatefulWidget {
   });
 
   @override
-  State<PersonImagePicker> createState() =>
-      _PersonImagePickerState();
+  State<PersonImagePicker> createState() => _PersonImagePickerState();
 }
 
 class _PersonImagePickerState extends State<PersonImagePicker> {
@@ -54,10 +53,13 @@ class _PersonImagePickerState extends State<PersonImagePicker> {
       widget.onImageChanged(image);
     } catch (error) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not select image. Please try again.'),
+        SnackBar(
+          content: Text(
+            l10n.imageSelectionError,
+          ),
         ),
       );
     } finally {
@@ -79,8 +81,9 @@ class _PersonImagePickerState extends State<PersonImagePicker> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    final isDark = theme.brightness == Brightness.dark;
 
     final avatarBackground = isDark
         ? ColorManager.darkSurfaceVariant
@@ -94,8 +97,7 @@ class _PersonImagePickerState extends State<PersonImagePicker> {
 
     if (_selectedImage != null) {
       imageProvider = FileImage(_selectedImage!);
-    } else if (widget.imageUrl != null &&
-        widget.imageUrl!.trim().isNotEmpty) {
+    } else if (widget.imageUrl != null && widget.imageUrl!.trim().isNotEmpty) {
       imageProvider = NetworkImage(widget.imageUrl!);
     }
 
@@ -168,20 +170,20 @@ class _PersonImagePickerState extends State<PersonImagePicker> {
                 child: CircleAvatar(
                   radius: widget.radius.r,
                   backgroundColor: Colors.black45,
-                  child: const CircularProgressIndicator(
-                    color: Colors.white,
-                  ),
+                  child: const CircularProgressIndicator(color: Colors.white),
                 ),
               ),
           ],
         ),
         SizedBox(height: 10.h),
         Text(
-          imageProvider == null ? 'Add Customer Photo' : 'Change Photo',
+          imageProvider == null
+              ? (l10n.addPhoto)
+              : (l10n.changePhoto),
           style: TextStyle(
-            fontSize: 12.sp,
-            color: Theme.of(context).colorScheme.onSurface,
-            fontWeight: FontWeight.w500,
+          fontSize: 12.sp,
+          color: theme.colorScheme.onSurface,
+          fontWeight: FontWeight.w500,
           ),
         ),
       ],

@@ -1,21 +1,54 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
-import 'package:smart_installment_management/core/cubits/currency/currency_cubit.dart';
-import 'package:smart_installment_management/core/cubits/currency/currency_state.dart';
 import 'package:smart_installment_management/core/utils/extensions/extensions.dart';
+import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
+import 'package:smart_installment_management/features/main_layout/home/data/model/daily_collection_model.dart';
+import 'package:smart_installment_management/features/main_layout/home/presentation/widgets/daily_collection_dialog.dart';
+import 'package:smart_installment_management/features/main_layout/home/presentation/widgets/delinquent_customers_dialog.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
 class FinancialSummarySection extends StatelessWidget {
   final double cashPartner;
   final double outMoney;
+  final double trackerBalance;
+  final double newCapital;
+  final int groupsCount;
+  final double monthTarget;
+  final double monthCollection;
+  final double collectionPercentage;
+  final int customersCount;
+  final int delinquentCustomersCount;
+  final double todayCollection;
+  final int todayCustomersCount;
+  final List<DailyCollectionModel> dailyCollections;
+  final List<CustomerModel> delinquentCustomers;
 
   const FinancialSummarySection({
     super.key,
     required this.cashPartner,
     required this.outMoney,
+    required this.trackerBalance,
+    required this.newCapital,
+    required this.groupsCount,
+    required this.monthTarget,
+    required this.monthCollection,
+    required this.collectionPercentage,
+    required this.customersCount,
+    required this.todayCollection,
+    required this.todayCustomersCount,
+    required this.dailyCollections,
+    required this.delinquentCustomersCount,
+    required this.delinquentCustomers,
   });
+
+  String _getTodayDate() {
+    final now = DateTime.now();
+
+    return '${now.day.toString().padLeft(2, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.year}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,16 +63,11 @@ class FinancialSummarySection extends StatelessWidget {
       children: [
         _buildCapitalHeroCard(
           context,
-          title: appLocalizations.capital,
-          subtitle: appLocalizations.totalNetCapital,
-          value: "150,000",
+          newCapital: newCapital,
+          cash: cashPartner,
+          outMoney: outMoney,
+          balance: trackerBalance,
           currency: currencySymbol,
-          badgeText: appLocalizations.activeVault,
-          growthText: "+14.8% ${appLocalizations.this_week}",
-          progressValue: 0.814,
-          stat1Label: "${appLocalizations.collection}: 81.4%",
-          stat2Label:
-          "${appLocalizations.liquidityRate}: ${appLocalizations.safe}",
           isDark: isDark,
         ),
         SizedBox(height: 12.h),
@@ -49,8 +77,8 @@ class FinancialSummarySection extends StatelessWidget {
               child: _buildMetricCard(
                 context,
                 title: appLocalizations.cash,
-                value: "${cashPartner.toStringAsFixed(2)} $currencySymbol",
-                subtitle: "+8.4% ${appLocalizations.moM}",
+                value: '${cashPartner.toStringAsFixed(2)} $currencySymbol',
+                subtitle: "",
                 subtitleColor: isDark
                     ? ColorManager.darkAccentGreen1
                     : ColorManager.greenMedium,
@@ -68,8 +96,8 @@ class FinancialSummarySection extends StatelessWidget {
               child: _buildMetricCard(
                 context,
                 title: appLocalizations.outMoney,
-                value: "${outMoney.toStringAsFixed(2)} $currencySymbol",
-                subtitle: "26 ${appLocalizations.accounts_due}",
+                value: '${outMoney.toStringAsFixed(2)} $currencySymbol',
+                subtitle: "",
                 subtitleColor: isDark
                     ? ColorManager.darkMutedText
                     : ColorManager.greySecondaryText,
@@ -91,9 +119,9 @@ class FinancialSummarySection extends StatelessWidget {
             Expanded(
               child: _buildMetricCard(
                 context,
-                title: appLocalizations.monthCollection,
-                value: "18,000 $currencySymbol",
-                subtitle: "+5.2% ${appLocalizations.vs_last_month}",
+                title: appLocalizations.monthTarget,
+                value: '${monthTarget.toStringAsFixed(2)} $currencySymbol',
+                subtitle: appLocalizations.onTrack,
                 subtitleColor: isDark
                     ? ColorManager.darkAccentGreen1
                     : ColorManager.greenMedium,
@@ -110,9 +138,10 @@ class FinancialSummarySection extends StatelessWidget {
             Expanded(
               child: _buildMetricCard(
                 context,
-                title: appLocalizations.monthTarget,
-                value: "74.6%",
-                subtitle: appLocalizations.onTrack,
+                title: appLocalizations.monthCollection,
+                value: '${monthCollection.toStringAsFixed(2)} $currencySymbol',
+                subtitle:
+                    '${collectionPercentage.toStringAsFixed(1)}% ${appLocalizations.vs_last_month}',
                 subtitleColor: isDark
                     ? ColorManager.darkAccentGreen1
                     : ColorManager.greenMedium,
@@ -147,46 +176,74 @@ class FinancialSummarySection extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    appLocalizations.todayCollection,
-                    style: textTheme.titleMedium?.copyWith(
-                      fontSize: 15.sp,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? ColorManager.white : null,
+                  Expanded(
+                    child: Text(
+                      appLocalizations.todayCollection,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleMedium?.copyWith(
+                        fontSize: 15.sp,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? ColorManager.white : null,
+                      ),
                     ),
                   ),
-                  Container(
-                    padding: REdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? ColorManager.darkAccentGreen.withOpacity(0.2)
-                          : ColorManager.greenOpacity15,
-                      shape: BoxShape.circle,
-                      border: isDark
-                          ? Border.all(
-                        color: ColorManager.darkAccentGreen1.withOpacity(
-                          0.35,
+                  SizedBox(width: 8.w),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _getTodayDate(),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: isDark
+                              ? ColorManager.darkMutedText
+                              : ColorManager.greySecondaryText,
+                          fontWeight: FontWeight.w600,
                         ),
-                        width: 1.2.w,
-                      )
-                          : null,
-                    ),
-                    child: Icon(
-                      Icons.today_rounded,
-                      color: isDark
-                          ? ColorManager.darkAccentGreen1
-                          : ColorManager.primaryColor,
-                      size: 18.sp,
-                    ),
+                      ),
+                      SizedBox(width: 6.w),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(30.r),
+                        onTap: () {
+                          DailyCollectionDialog.show(
+                            context,
+                            collections: dailyCollections,
+                            currency: currencySymbol,
+                          );
+                        },
+                        child: Container(
+                          padding: REdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? ColorManager.darkAccentGreen.withOpacity(0.2)
+                                : ColorManager.greenOpacity15,
+                            shape: BoxShape.circle,
+                            border: isDark
+                                ? Border.all(
+                                    color: ColorManager.darkAccentGreen1
+                                        .withOpacity(0.35),
+                                    width: 1.2.w,
+                                  )
+                                : null,
+                          ),
+                          child: Icon(
+                            Icons.calendar_month_rounded,
+                            color: isDark
+                                ? ColorManager.darkAccentGreen1
+                                : ColorManager.primaryColor,
+                            size: 19.sp,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
               SizedBox(height: 12.h),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
-                    padding: REdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: REdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: isDark
                           ? ColorManager.darkAccentGreen.withOpacity(0.2)
@@ -194,27 +251,28 @@ class FinancialSummarySection extends StatelessWidget {
                       borderRadius: BorderRadius.circular(20.r),
                       border: isDark
                           ? Border.all(
-                        color: ColorManager.darkAccentGreen1.withOpacity(
-                          0.35,
-                        ),
-                        width: 1.2.w,
-                      )
+                              color: ColorManager.darkAccentGreen1.withOpacity(
+                                0.35,
+                              ),
+                              width: 1.2.w,
+                            )
                           : null,
                     ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.people_outline_rounded,
-                          size: 16.sp,
+                          size: 15.sp,
                           color: isDark
                               ? ColorManager.darkAccentGreen1
                               : ColorManager.primaryColor,
                         ),
-                        SizedBox(width: 6.w),
+                        SizedBox(width: 5.w),
                         Text(
-                          "10 ${appLocalizations.customers}",
+                          '$todayCustomersCount ${appLocalizations.customers}',
                           style: textTheme.bodyMedium?.copyWith(
-                            fontSize: 13.sp,
+                            fontSize: 12.sp,
                             color: isDark
                                 ? ColorManager.white
                                 : ColorManager.primaryColor,
@@ -224,14 +282,24 @@ class FinancialSummarySection extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Text(
-                    "2,000 $currencySymbol",
-                    style: textTheme.headlineMedium?.copyWith(
-                      fontSize: 20.sp,
-                      color: isDark
-                          ? ColorManager.darkAccentGreen1
-                          : ColorManager.primaryColor,
-                      fontWeight: FontWeight.bold,
+                  SizedBox(width: 8.w),
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Text(
+                          '${todayCollection.toStringAsFixed(2)} $currencySymbol',
+                          style: textTheme.headlineMedium?.copyWith(
+                            fontSize: 20.sp,
+                            color: isDark
+                                ? ColorManager.darkAccentGreen1
+                                : ColorManager.primaryColor,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -246,8 +314,8 @@ class FinancialSummarySection extends StatelessWidget {
               child: _buildMetricCard(
                 context,
                 title: appLocalizations.groups,
-                value: "12 ${appLocalizations.active}",
-                subtitle: "4 ${appLocalizations.hubs_assigned}",
+                value: groupsCount.toString(),
+                subtitle: appLocalizations.group,
                 subtitleColor: isDark
                     ? ColorManager.darkMutedText
                     : ColorManager.greySecondaryText,
@@ -265,8 +333,8 @@ class FinancialSummarySection extends StatelessWidget {
               child: _buildMetricCard(
                 context,
                 title: appLocalizations.customers,
-                value: "142",
-                subtitle: "98.1% ${appLocalizations.goodStanding}",
+                value: customersCount.toString(),
+                subtitle: appLocalizations.customer,
                 subtitleColor: isDark
                     ? ColorManager.darkAccentGreen1
                     : ColorManager.greenMedium,
@@ -285,17 +353,26 @@ class FinancialSummarySection extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: _buildMetricCard(
-                context,
-                title: appLocalizations.delinquent,
-                value: "5 ${appLocalizations.accounts}",
-                subtitle: appLocalizations.overdue_action_required,
-                subtitleColor: colorScheme.error,
-                icon: Icons.warning_amber_rounded,
-                iconBgColor: isDark
-                    ? ColorManager.darkRedContainer
-                    : ColorManager.redLight,
-                iconColor: colorScheme.error,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18.r),
+                onTap: () {
+                  DelinquentCustomersDialog.show(
+                    context,
+                    customers: delinquentCustomers,
+                  );
+                },
+                child: _buildMetricCard(
+                  context,
+                  title: appLocalizations.delinquent,
+                  value: delinquentCustomersCount.toString(),
+                  subtitle: appLocalizations.overdue_action_required,
+                  subtitleColor: colorScheme.error,
+                  icon: Icons.warning_amber_rounded,
+                  iconBgColor: isDark
+                      ? ColorManager.darkRedContainer
+                      : ColorManager.redLight,
+                  iconColor: colorScheme.error,
+                ),
               ),
             ),
             SizedBox(width: 10.w),
@@ -303,7 +380,7 @@ class FinancialSummarySection extends StatelessWidget {
               child: _buildMetricCard(
                 context,
                 title: appLocalizations.payOut,
-                value: "1,000 $currencySymbol",
+                value: '${trackerBalance.toStringAsFixed(2)} $currencySymbol',
                 subtitle: appLocalizations.scheduled_this_week,
                 subtitleColor: isDark
                     ? ColorManager.darkMutedText
@@ -324,38 +401,98 @@ class FinancialSummarySection extends StatelessWidget {
   }
 
   Widget _buildCapitalHeroCard(
-      BuildContext context, {
-        required String title,
-        required String subtitle,
-        required String value,
-        required String currency,
-        required String badgeText,
-        required String growthText,
-        required double progressValue,
-        required String stat1Label,
-        required String stat2Label,
-        required bool isDark,
-      }) {
+    BuildContext context, {
+    required double newCapital,
+    required double cash,
+    required double outMoney,
+    required double balance,
+    required String currency,
+    required bool isDark,
+  }) {
     final textTheme = Theme.of(context).textTheme;
-    final gradientDecoration = const LinearGradient(
-      colors: [Color(0xFF15805D), Color(0xFF0F4C3A), Color(0xFF0A2B23)],
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-    );
+    AppLocalizations l10n = AppLocalizations.of(context)!;
+
+    final cashValue = cash.abs();
+    final outMoneyValue = outMoney.abs();
+    final balanceValue = balance.abs();
+
+    final total = cashValue + outMoneyValue + balanceValue;
+
+    final cashPercentage = total == 0 ? 0.0 : (cashValue / total) * 100;
+    final outMoneyPercentage = total == 0 ? 0.0 : (outMoneyValue / total) * 100;
+    final balancePercentage = total == 0 ? 0.0 : (balanceValue / total) * 100;
+
+    const cashColor = Color(0xFF34D399);
+    const outMoneyColor = Color(0xFFFBBF24);
+    const balanceColor = Color(0xFF60A5FA);
+
+    int getFlex(double percentage) {
+      return percentage == 0 ? 1 : (percentage * 10).round();
+    }
+
+    Widget buildLegend({
+      required String title,
+      required double percentage,
+      required Color color,
+    }) {
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 7.r,
+                  height: 7.r,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                SizedBox(width: 4.w),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      fontSize: 10.sp,
+                      color: Colors.white.withOpacity(0.8),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 4.h),
+            Text(
+              '${percentage.toStringAsFixed(1)}%',
+              style: textTheme.titleSmall?.copyWith(
+                fontSize: 14.sp,
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Container(
       width: double.infinity,
-      padding: REdgeInsets.all(18),
+      padding: REdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: gradientDecoration,
-        borderRadius: BorderRadius.circular(20.r),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF15805D), Color(0xFF0F4C3A), Color(0xFF0A2B23)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18.r),
         boxShadow: [
           BoxShadow(
-            color: isDark
-                ? const Color(0xFF15805D).withOpacity(0.25)
-                : const Color(0xFF00382B).withOpacity(0.25),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: const Color(0xFF15805D).withOpacity(0.18),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -365,161 +502,109 @@ class FinancialSummarySection extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      padding: REdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(10.r),
-                      ),
-                      child: Icon(
-                        Icons.account_balance_wallet_outlined,
-                        color: Colors.white,
-                        size: 20.sp,
-                      ),
+              Row(
+                children: [
+                  Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: Colors.white.withOpacity(0.9),
+                    size: 19.sp,
+                  ),
+                  SizedBox(width: 8.w),
+                  Text(
+                    l10n.newCapital,
+                    style: textTheme.titleSmall?.copyWith(
+                      color: Colors.white,
+                      fontSize: 14.sp,
+                      fontWeight: FontWeight.bold,
                     ),
-                    SizedBox(width: 10.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title.toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodySmall?.copyWith(
-                              fontSize: 11.sp,
-                              color: const Color(0xFFA3E6CD),
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodyMedium?.copyWith(
-                              fontSize: 13.sp,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+              Text(
+                l10n.totalNetCapital,
+                style: textTheme.bodySmall?.copyWith(
+                  color: Colors.white70,
+                  fontSize: 10.sp,
                 ),
               ),
             ],
           ),
-          SizedBox(height: 16.h),
+          SizedBox(height: 10.h),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
-              Expanded(
+              Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        value,
-                        style: textTheme.headlineLarge?.copyWith(
-                          fontSize: 28.sp,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      SizedBox(width: 4.w),
-                      Text(
-                        ".00 $currency",
-                        style: textTheme.bodyMedium?.copyWith(
-                          fontSize: 13.sp,
-                          color: const Color(0xFF6EE7B7),
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    newCapital.toStringAsFixed(2),
+                    style: textTheme.headlineMedium?.copyWith(
+                      color: Colors.white,
+                      fontSize: 25.sp,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                 ),
               ),
+              SizedBox(width: 6.w),
+              Text(
+                currency,
+                style: textTheme.bodySmall?.copyWith(
+                  color: const Color(0xFFA3E6CD),
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ],
           ),
-          SizedBox(height: 16.h),
+          SizedBox(height: 14.h),
           ClipRRect(
-            borderRadius: BorderRadius.circular(6.r),
-            child: LinearProgressIndicator(
-              value: progressValue,
-              minHeight: 7.h,
-              backgroundColor: const Color(0xFFFBBF24),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFF34D399),
+            borderRadius: BorderRadius.circular(20.r),
+            child: SizedBox(
+              height: 9.h,
+              child: Row(
+                children: [
+                  if (total == 0)
+                    Expanded(child: Container(color: Colors.white24))
+                  else ...[
+                    Expanded(
+                      flex: getFlex(cashPercentage),
+                      child: Container(color: cashColor),
+                    ),
+                    Expanded(
+                      flex: getFlex(outMoneyPercentage),
+                      child: Container(color: outMoneyColor),
+                    ),
+                    Expanded(
+                      flex: getFlex(balancePercentage),
+                      child: Container(color: balanceColor),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
-          SizedBox(height: 12.h),
+
+          SizedBox(height: 13.h),
+
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      width: 8.r,
-                      height: 8.r,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF34D399),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    SizedBox(width: 6.w),
-                    Expanded(
-                      child: Text(
-                        stat1Label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.sp,
-                          color: const Color(0xFFE6F4EA),
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              buildLegend(
+                title: l10n.cash,
+                percentage: cashPercentage,
+                color: cashColor,
               ),
-              SizedBox(width: 8.w),
-              Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Container(
-                      width: 8.r,
-                      height: 8.r,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFFBBF24),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    SizedBox(width: 6.w),
-                    Flexible(
-                      child: Text(
-                        stat2Label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.sp,
-                          color: const Color(0xFFE6F4EA),
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              buildLegend(
+                title: l10n.outMoney,
+                percentage: outMoneyPercentage,
+                color: outMoneyColor,
+              ),
+              buildLegend(
+                title: l10n.payOut,
+                percentage: balancePercentage,
+                color: balanceColor,
               ),
             ],
           ),
@@ -529,15 +614,15 @@ class FinancialSummarySection extends StatelessWidget {
   }
 
   Widget _buildMetricCard(
-      BuildContext context, {
-        required String title,
-        required String value,
-        required String subtitle,
-        required Color subtitleColor,
-        required IconData icon,
-        required Color iconBgColor,
-        required Color iconColor,
-      }) {
+    BuildContext context, {
+    required String title,
+    required String value,
+    required String subtitle,
+    required Color subtitleColor,
+    required IconData icon,
+    required Color iconBgColor,
+    required Color iconColor,
+  }) {
     final theme = Theme.of(context);
     final textTheme = theme.textTheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -563,7 +648,7 @@ class FinancialSummarySection extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.bodyMedium?.copyWith(
                     fontSize: 13.sp,
@@ -574,6 +659,7 @@ class FinancialSummarySection extends StatelessWidget {
                   ),
                 ),
               ),
+              SizedBox(width: 4.w),
               Container(
                 width: 32.r,
                 height: 32.r,
@@ -582,9 +668,9 @@ class FinancialSummarySection extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: isDark
                       ? Border.all(
-                    color: iconColor.withOpacity(0.35),
-                    width: 1.2.w,
-                  )
+                          color: iconColor.withOpacity(0.35),
+                          width: 1.2.w,
+                        )
                       : null,
                 ),
                 child: Icon(icon, size: 17.sp, color: iconColor),
@@ -592,14 +678,16 @@ class FinancialSummarySection extends StatelessWidget {
             ],
           ),
           SizedBox(height: 10.h),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.titleMedium?.copyWith(
-              fontSize: 18.sp,
-              color: isDark ? ColorManager.white : ColorManager.navyDark,
-              fontWeight: FontWeight.w900,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              value,
+              style: textTheme.titleMedium?.copyWith(
+                fontSize: 18.sp,
+                color: isDark ? ColorManager.white : ColorManager.navyDark,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
           SizedBox(height: 4.h),

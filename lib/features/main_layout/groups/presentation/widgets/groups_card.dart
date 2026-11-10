@@ -94,9 +94,13 @@ class GroupCard extends StatelessWidget {
     final statusColor = groupStatus == 'paid'
         ? (isDark ? ColorManager.darkAccentGreen1 : ColorManager.green)
         : groupStatus == 'overdue'
-        ? ColorManager.red
+        ? (isDark ? ColorManager.redErrorDark : ColorManager.red)
         : groupStatus == 'due'
         ? ColorManager.warningOrange
+        : groupStatus == 'unpaid'
+        ? (isDark
+              ? ColorManager.unPaidDarkColor
+              : ColorManager.unPaidLightColor)
         : ColorManager.red;
 
     final statusBackground = statusColor.withOpacity(0.12);

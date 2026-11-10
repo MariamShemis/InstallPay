@@ -45,7 +45,7 @@ class _ProfileTabState extends State<ProfileTab> {
           Navigator.pushNamedAndRemoveUntil(
             context,
             AppRoutes.login,
-                (route) => false,
+            (route) => false,
           );
         } else if (state is ProfileLogoutErrorState) {
           UiUtils.hideLoading(context);
@@ -55,9 +55,7 @@ class _ProfileTabState extends State<ProfileTab> {
       builder: (context, state) {
         if (state is ProfileLoadingState || state is ProfileInitialState) {
           return const Center(
-            child: CircularProgressIndicator(
-              color: ColorManager.primaryColor,
-            ),
+            child: CircularProgressIndicator(color: ColorManager.primaryColor),
           );
         }
 
@@ -84,8 +82,7 @@ class _ProfileTabState extends State<ProfileTab> {
           user = state.user;
         }
         final imageUrl = user?.image;
-        final hasProfileImage =
-            imageUrl != null && imageUrl.trim().isNotEmpty;
+        final hasProfileImage = imageUrl != null && imageUrl.trim().isNotEmpty;
 
         return SafeArea(
           child: SingleChildScrollView(
@@ -109,10 +106,10 @@ class _ProfileTabState extends State<ProfileTab> {
                       child: hasProfileImage
                           ? null
                           : Icon(
-                        Icons.person,
-                        size: 35.sp,
-                        color: ColorManager.white,
-                      ),
+                              Icons.person,
+                              size: 35.sp,
+                              color: ColorManager.white,
+                            ),
                     ),
                   ),
                   SizedBox(height: 24.h),
@@ -129,7 +126,7 @@ class _ProfileTabState extends State<ProfileTab> {
                           icon: Icons.palette_outlined,
                           title: appLocalizations.themeMode,
                           subtitle:
-                          appLocalizations.toggle_dark_and_light_theme,
+                              appLocalizations.toggle_dark_and_light_theme,
                           isDark: isDark,
                           actionWidget: _buildThemeSwitch(context),
                         ),
@@ -137,8 +134,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         PreferenceItem(
                           icon: Icons.language,
                           title: appLocalizations.appLanguage,
-                          subtitle:
-                          appLocalizations.current_interface_language,
+                          subtitle: appLocalizations.current_interface_language,
                           isDark: isDark,
                           actionWidget: LanguageToggle(isDark: isDark),
                         ),
@@ -172,6 +168,16 @@ class _ProfileTabState extends State<ProfileTab> {
                             context,
                             AppRoutes.editProfile,
                           ),
+                        ),
+                        ProfileMenuTile(
+                          icon: Icons.notifications_none_rounded,
+                          title: appLocalizations.notifications,
+                          onTap: () {
+                            Navigator.pushNamed(
+                              context,
+                              AppRoutes.notifications,
+                            );
+                          },
                         ),
                         ProfileMenuTile(
                           icon: Icons.cloud_done_rounded,
@@ -239,12 +245,12 @@ class _ProfileTabState extends State<ProfileTab> {
         boxShadow: isDark
             ? null
             : [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.02),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: child,
     );
@@ -269,8 +275,8 @@ class _ProfileTabState extends State<ProfileTab> {
       value: isDarkMode,
       activeColor: Colors.white,
       activeTrackColor: ColorManager.darkAccentGreen,
-      inactiveThumbColor: Colors.white,
-      inactiveTrackColor: ColorManager.blueSoftBackground,
+      inactiveThumbColor: ColorManager.primaryColor,
+      inactiveTrackColor: Colors.white,
       onChanged: (bool value) {
         themeCubit.changeTheme(value ? ThemeMode.dark : ThemeMode.light);
       },

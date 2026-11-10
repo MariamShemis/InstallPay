@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
 import 'package:smart_installment_management/core/widgets/person_image_picker.dart';
@@ -17,7 +18,8 @@ class PersonalInformationCard extends StatelessWidget {
   final ValueChanged<File?> onImageChanged;
 
   final TextEditingController nameController;
-  final TextEditingController phoneController;
+  final TextEditingController phoneNumber1Controller;
+  final TextEditingController phoneNumber2Controller;
   final TextEditingController addressController;
 
   const PersonalInformationCard({
@@ -28,7 +30,8 @@ class PersonalInformationCard extends StatelessWidget {
     required this.selectedImage,
     required this.onImageChanged,
     required this.nameController,
-    required this.phoneController,
+    required this.phoneNumber1Controller,
+    required this.phoneNumber2Controller,
     required this.addressController,
   });
 
@@ -38,9 +41,24 @@ class PersonalInformationCard extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    final safeGroupId = groupsList.any((group) => group.key == selectedGroupId)
+    final uniqueGroups = <MapEntry<String, String>>[];
+    final usedGroupIds = <String>{};
+
+    for (final group in groupsList) {
+      final groupId = group.key.trim();
+
+      if (groupId.isEmpty || usedGroupIds.contains(groupId)) {
+        continue;
+      }
+
+      usedGroupIds.add(groupId);
+      uniqueGroups.add(group);
+    }
+
+    final safeGroupId =
+        uniqueGroups.any((group) => group.key == selectedGroupId)
         ? selectedGroupId
-        : '';
+        : null;
 
     return Card(
       child: Padding(
@@ -81,7 +99,7 @@ class PersonalInformationCard extends StatelessWidget {
               hintText: appLocalizations.selectGroup,
               value: safeGroupId,
               prefixIcon: const Icon(Icons.group_outlined),
-              items: groupsList.map((group) {
+              items: uniqueGroups.map((group) {
                 return DropdownMenuItem<String>(
                   value: group.key,
                   child: Text(group.value, overflow: TextOverflow.ellipsis),
@@ -98,17 +116,35 @@ class PersonalInformationCard extends StatelessWidget {
             ),
             SizedBox(height: 14.h),
             CustomersAddTextFormField(
-              labelText: appLocalizations.phoneNumber,
+              labelText: '${appLocalizations.phoneNumber} 1',
               hintText: appLocalizations.enter_phone_number,
-              controller: phoneController,
+              controller: phoneNumber1Controller,
               keyboardType: TextInputType.phone,
+              isRequired: false,
               prefixIcon: const Icon(Icons.phone_outlined),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-\s]')),
+              ],
+            ),
+            SizedBox(height: 14.h),
+            CustomersAddTextFormField(
+              labelText: '${appLocalizations.phoneNumber} 2',
+              hintText: appLocalizations.enter_phone_number,
+              controller: phoneNumber2Controller,
+              keyboardType: TextInputType.phone,
+              isRequired: false,
+              prefixIcon: const Icon(Icons.phone_android_outlined),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-\s]')),
+              ],
             ),
             SizedBox(height: 14.h),
             CustomersAddTextFormField(
               labelText: appLocalizations.address,
               hintText: appLocalizations.enter_customer_address,
               controller: addressController,
+              multiLine: true,
+              isRequired: false,
               prefixIcon: const Icon(Icons.location_on_outlined),
             ),
           ],

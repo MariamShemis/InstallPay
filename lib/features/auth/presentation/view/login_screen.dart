@@ -125,8 +125,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               Row(
                                 children: [
                                   SizedBox(
-                                    height: 24.h,
-                                    width: 24.w,
+                                    height: 22.h,
+                                    width: 22.w,
                                     child: Checkbox(
                                       value: _rememberMe,
                                       activeColor: colorScheme.primary,
@@ -142,10 +142,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                       },
                                     ),
                                   ),
-                                  SizedBox(width: 8.w),
+                                  SizedBox(width: 5.w),
                                   Text(
                                     appLocalizations.rememberMe,
-                                    style: theme.textTheme.bodyMedium,
+                                    style: theme.textTheme.bodyMedium?.copyWith(fontSize: 12.sp,),
                                   ),
                                   const Spacer(),
                                   GestureDetector(
@@ -159,6 +159,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       appLocalizations.forget_password_,
                                       style: theme.textTheme.bodyMedium
                                           ?.copyWith(
+                                        fontSize: 12.sp,
                                             color: colorScheme.primary,
                                             fontWeight: FontWeight.bold,
                                           ),

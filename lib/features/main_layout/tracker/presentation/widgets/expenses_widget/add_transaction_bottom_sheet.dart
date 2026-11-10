@@ -1,25 +1,26 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/widgets/person_image_picker.dart';
+import 'package:smart_installment_management/features/main_layout/tracker/data/cubit/expense/tracker_expense_cubit.dart';
 import 'package:smart_installment_management/features/main_layout/tracker/data/model/income_expense_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
 class AddTransactionBottomSheet extends StatefulWidget {
-  final ValueChanged<IncomeExpenseModel> onAdd;
+  final IncomeExpenseModel? record;
 
-  const AddTransactionBottomSheet({
-    super.key,
-    required this.onAdd,
-  });
+  const AddTransactionBottomSheet({super.key, this.record});
 
   @override
   State<AddTransactionBottomSheet> createState() =>
       _AddTransactionBottomSheetState();
 }
 
-class _AddTransactionBottomSheetState
-    extends State<AddTransactionBottomSheet> {
+class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
   final _formKey = GlobalKey<FormState>();
 
   final _nameController = TextEditingController();
@@ -28,8 +29,41 @@ class _AddTransactionBottomSheetState
   final _incomeController = TextEditingController();
   final _expenseController = TextEditingController();
 
-  DateTime? _incomeDate = DateTime.now();
-  DateTime? _expenseDate = DateTime.now();
+  DateTime? _incomeDate;
+  DateTime? _expenseDate;
+  File? _selectedImage;
+  bool _isSaving = false;
+
+  bool get _isEditing => widget.record != null;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final record = widget.record;
+
+    if (record != null) {
+      _nameController.text = record.personName;
+      _phoneController.text = record.phoneNumber ?? '';
+      _reasonController.text = record.reason ?? '';
+
+      _incomeController.text = record.incomeAmount > 0
+          ? record.incomeAmount.toString()
+          : '';
+
+      _expenseController.text = record.expenseAmount > 0
+          ? record.expenseAmount.toString()
+          : '';
+
+      _incomeDate = record.incomeAmount > 0
+          ? record.incomeDate ?? DateTime.now()
+          : null;
+
+      _expenseDate = record.expenseAmount > 0
+          ? record.expenseDate ?? DateTime.now()
+          : null;
+    }
+  }
 
   @override
   void dispose() {
@@ -43,7 +77,6 @@ class _AddTransactionBottomSheetState
 
   Future<void> _pickDate(bool isIncome) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
     final primaryColor = isDark
         ? ColorManager.darkAccentGreen
         : ColorManager.primaryColor;
@@ -55,11 +88,9 @@ class _AddTransactionBottomSheetState
       initialDate: selectedDate ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
-      initialEntryMode: DatePickerEntryMode.calendar,
       locale: Localizations.localeOf(context),
       builder: (context, child) {
         final theme = Theme.of(context);
-
         return Theme(
           data: theme.copyWith(
             colorScheme: theme.colorScheme.copyWith(
@@ -75,25 +106,6 @@ class _AddTransactionBottomSheetState
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24.r),
               ),
-              elevation: 8,
-              todayForegroundColor: WidgetStatePropertyAll(
-                primaryColor,
-              ),
-              todayBorder: BorderSide(
-                color: primaryColor,
-                width: 1.w,
-              ),
-              cancelButtonStyle: TextButton.styleFrom(
-                foregroundColor: primaryColor,
-              ),
-              confirmButtonStyle: TextButton.styleFrom(
-                foregroundColor: primaryColor,
-              ),
-            ),
-            dialogTheme: DialogThemeData(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24.r),
-              ),
             ),
           ),
           child: child!,
@@ -101,9 +113,7 @@ class _AddTransactionBottomSheetState
       },
     );
 
-    if (picked == null) {
-      return;
-    }
+    if (picked == null || !mounted) return;
 
     setState(() {
       if (isIncome) {
@@ -114,30 +124,92 @@ class _AddTransactionBottomSheetState
     });
   }
 
-  void _submitData() {
-    if (!_formKey.currentState!.validate()) {
+  String? _validateAmount(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+
+    final amount = double.tryParse(value.trim());
+    if (amount == null || amount <= 0) {
+      return AppLocalizations.of(context)!.enterValidAmount;
+    }
+
+    return null;
+  }
+
+  void _onAmountChanged(String value, bool isIncome) {
+    final amount = double.tryParse(value.trim());
+
+    setState(() {
+      if (isIncome) {
+        if (amount != null && amount > 0) {
+          _incomeDate ??= DateTime.now();
+        } else {
+          _incomeDate = null;
+        }
+      } else {
+        if (amount != null && amount > 0) {
+          _expenseDate ??= DateTime.now();
+        } else {
+          _expenseDate = null;
+        }
+      }
+    });
+  }
+
+  Future<void> _submitData() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final l10n = AppLocalizations.of(context)!;
+
+    final income = double.tryParse(_incomeController.text.trim()) ?? 0;
+    final expense = double.tryParse(_expenseController.text.trim()) ?? 0;
+
+    if (income <= 0 && expense <= 0) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.enterIncomeOrExpense)));
       return;
     }
 
-    final income =
-        double.tryParse(_incomeController.text.trim()) ?? 0.0;
+    setState(() => _isSaving = true);
 
-    final expense =
-        double.tryParse(_expenseController.text.trim()) ?? 0.0;
+    try {
+      final record = IncomeExpenseModel(
+        id: widget.record?.id ?? '',
+        personName: _nameController.text.trim(),
+        phoneNumber: _phoneController.text.trim().isEmpty
+            ? null
+            : _phoneController.text.trim(),
+        reason: _reasonController.text.trim().isEmpty
+            ? null
+            : _reasonController.text.trim(),
+        incomeAmount: income,
+        //incomeDate: income > 0 ? _incomeDate : null,
+        incomeDate: income > 0 ? _incomeDate ?? DateTime.now() : null,
 
-    final newRecord = IncomeExpenseModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      personName: _nameController.text.trim(),
-      phoneNumber: _phoneController.text.trim(),
-      reason: _reasonController.text.trim(),
-      incomeAmount: income,
-      incomeDate: income > 0 ? _incomeDate : null,
-      expenseAmount: expense,
-      expenseDate: expense > 0 ? _expenseDate : null,
-    );
+        expenseDate: expense > 0 ? _expenseDate ?? DateTime.now() : null,
+        expenseAmount: expense,
+        //expenseDate: expense > 0 ? _expenseDate : null,
+        imageUrl: widget.record?.imageUrl,
+      );
 
-    widget.onAdd(newRecord);
-    Navigator.pop(context);
+      final cubit = context.read<TrackerExpenseCubit>();
+
+      if (_isEditing) {
+        await cubit.updateRecord(record: record, image: _selectedImage);
+      } else {
+        await cubit.addRecord(record: record, image: _selectedImage);
+      }
+
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.saveTransactionError)));
+    }
   }
 
   @override
@@ -148,30 +220,19 @@ class _AddTransactionBottomSheetState
     final primaryColor = isDark
         ? ColorManager.darkAccentGreen
         : ColorManager.primaryColor;
-
     final incomeColor = isDark
         ? ColorManager.darkAccentGreen1
         : ColorManager.green;
-
-    final expenseColor = isDark
-        ? ColorManager.redErrorDark
-        : ColorManager.red;
-
-    final sheetColor = isDark
-        ? ColorManager.darkSurface
-        : ColorManager.white;
+    final expenseColor = isDark ? ColorManager.redErrorDark : ColorManager.red;
+    final sheetColor = isDark ? ColorManager.darkSurface : ColorManager.white;
 
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Container(
         padding: REdgeInsets.fromLTRB(20, 12, 20, 16),
         decoration: BoxDecoration(
           color: sheetColor,
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(28.r),
-          ),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28.r)),
           border: Border.all(
             color: isDark
                 ? ColorManager.darkSurfaceVariant
@@ -219,62 +280,52 @@ class _AddTransactionBottomSheetState
                     SizedBox(width: 11.w),
                     Expanded(
                       child: Text(
-                        l10n.addIncomeExpenseEntry,
-                        style:
-                        Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontSize: 18.sp,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        _isEditing
+                            ? l10n.editTransaction
+                            : l10n.addIncomeExpenseEntry,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.bold,
+                            ),
                       ),
                     ),
                   ],
                 ),
                 SizedBox(height: 20.h),
-                TextFormField(
-                  controller: _nameController,
-                  decoration: InputDecoration(
-                    labelText: l10n.personName,
-                    prefixIcon: const Icon(
-                      Icons.person_outline_rounded,
-                    ),
+                Center(
+                  child: PersonImagePicker(
+                    imageUrl: widget.record?.imageUrl,
+                    onImageChanged: (image) {
+                      _selectedImage = image;
+                    },
                   ),
+                ),
+                SizedBox(height: 18.h),
+                TrackerAddTextFormField(
+                  controller: _nameController,
+                  labelText: l10n.personName,
+                  prefixIcon: const Icon(Icons.person_outline_rounded),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
                       return l10n.enterName;
                     }
-
                     return null;
                   },
                 ),
                 SizedBox(height: 12.h),
-                TextFormField(
+                TrackerAddTextFormField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: l10n.phoneNumber,
-                    prefixIcon: const Icon(
-                      Icons.phone_outlined,
-                    ),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return l10n.enterPhoneNumber;
-                    }
-
-                    return null;
-                  },
+                  labelText: l10n.phoneNumber,
+                  prefixIcon: const Icon(Icons.phone_outlined),
                 ),
                 SizedBox(height: 12.h),
-                TextFormField(
+                TrackerAddTextFormField(
                   controller: _reasonController,
-                  maxLines: 2,
-                  decoration: InputDecoration(
-                    labelText: l10n.transactionReason,
-                    prefixIcon: const Icon(
-                      Icons.notes_outlined,
-                    ),
-                    alignLabelWithHint: true,
-                  ),
+                  labelText: l10n.transactionReason,
+                  prefixIcon: const Icon(Icons.notes_outlined),
+                  multiLine: true,
                 ),
                 SizedBox(height: 16.h),
                 _AmountDateSection(
@@ -284,12 +335,10 @@ class _AddTransactionBottomSheetState
                   color: incomeColor,
                   date: _incomeDate,
                   dateLabel: l10n.incomeDate,
+                  validator: _validateAmount,
                   onDateTap: () => _pickDate(true),
-                  onClearDate: () {
-                    setState(() {
-                      _incomeDate = null;
-                    });
-                  },
+                  onClearDate: () => setState(() => _incomeDate = null),
+                  onAmountChanged: (value) => _onAmountChanged(value, true),
                 ),
                 SizedBox(height: 13.h),
                 _AmountDateSection(
@@ -299,21 +348,28 @@ class _AddTransactionBottomSheetState
                   color: expenseColor,
                   date: _expenseDate,
                   dateLabel: l10n.expenseDate,
+                  validator: _validateAmount,
                   onDateTap: () => _pickDate(false),
-                  onClearDate: () {
-                    setState(() {
-                      _expenseDate = null;
-                    });
-                  },
+                  onClearDate: () => setState(() => _expenseDate = null),
+                  onAmountChanged: (value) => _onAmountChanged(value, false),
                 ),
                 SizedBox(height: 22.h),
                 SizedBox(
                   width: double.infinity,
                   height: 52.h,
                   child: ElevatedButton.icon(
-                    onPressed: _submitData,
-                    icon: const Icon(Icons.check_rounded),
-                    label: Text(l10n.saveTransaction),
+                    onPressed: _isSaving ? null : _submitData,
+                    icon: _isSaving
+                        ? SizedBox(
+                            width: 18.r,
+                            height: 18.r,
+                            child: const CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check_rounded),
+                    label: Text(_isSaving ? l10n.saving : l10n.saveTransaction),
                   ),
                 ),
                 SizedBox(height: 5.h),
@@ -321,6 +377,65 @@ class _AddTransactionBottomSheetState
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class TrackerAddTextFormField extends StatelessWidget {
+  final String labelText;
+  final String? hintText;
+  final String? initialValue;
+  final TextEditingController? controller;
+  final Widget? suffixIcon;
+  final Widget? prefixIcon;
+  final TextInputType keyboardType;
+  final String? Function(String?)? validator;
+  final void Function(String)? onChanged;
+  final VoidCallback? onTap;
+  final bool readOnly;
+  final bool enabled;
+  final bool multiLine;
+
+  const TrackerAddTextFormField({
+    super.key,
+    required this.labelText,
+    this.hintText,
+    this.initialValue,
+    this.controller,
+    this.suffixIcon,
+    this.prefixIcon,
+    this.keyboardType = TextInputType.text,
+    this.validator,
+    this.onChanged,
+    this.onTap,
+    this.readOnly = false,
+    this.enabled = true,
+    this.multiLine = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return TextFormField(
+      controller: controller,
+      initialValue: initialValue,
+      enabled: enabled,
+      keyboardType: multiLine ? TextInputType.multiline : keyboardType,
+      validator: validator,
+      onChanged: onChanged,
+      maxLines: multiLine ? 5 : 1,
+      minLines: multiLine ? 1 : 1,
+      onTap: onTap,
+      readOnly: readOnly,
+      style: theme.textTheme.bodyLarge?.copyWith(fontSize: 14.sp),
+      decoration: InputDecoration(
+        labelText: labelText,
+        hintText: hintText,
+        prefixIcon: prefixIcon,
+        suffixIcon: suffixIcon,
+        alignLabelWithHint: multiLine,
       ),
     );
   }
@@ -335,6 +450,8 @@ class _AmountDateSection extends StatelessWidget {
   final DateTime? date;
   final VoidCallback onDateTap;
   final VoidCallback onClearDate;
+  final String? Function(String?) validator;
+  final ValueChanged<String> onAmountChanged;
 
   const _AmountDateSection({
     required this.controller,
@@ -345,6 +462,8 @@ class _AmountDateSection extends StatelessWidget {
     required this.date,
     required this.onDateTap,
     required this.onClearDate,
+    required this.validator,
+    required this.onAmountChanged,
   });
 
   @override
@@ -354,7 +473,6 @@ class _AmountDateSection extends StatelessWidget {
     final dateBackground = isDark
         ? ColorManager.darkSurfaceVariant
         : ColorManager.blueSoftBackground;
-
     final dateBorder = isDark
         ? ColorManager.whiteOpacity20
         : ColorManager.blueLightTint;
@@ -362,18 +480,13 @@ class _AmountDateSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TextFormField(
+        TrackerAddTextFormField(
           controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-          ),
-          decoration: InputDecoration(
-            labelText: label,
-            prefixIcon: Icon(
-              icon,
-              color: color,
-            ),
-          ),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          validator: validator,
+          labelText: label,
+          prefixIcon: Icon(icon, color: color),
+          onChanged: onAmountChanged,
         ),
         SizedBox(height: 9.h),
         InkWell(
@@ -385,10 +498,7 @@ class _AmountDateSection extends StatelessWidget {
             decoration: BoxDecoration(
               color: dateBackground,
               borderRadius: BorderRadius.circular(14.r),
-              border: Border.all(
-                color: dateBorder,
-                width: 1.w,
-              ),
+              border: Border.all(color: dateBorder, width: 1.w),
             ),
             child: Row(
               children: [
@@ -412,10 +522,7 @@ class _AmountDateSection extends StatelessWidget {
                     children: [
                       Text(
                         dateLabel,
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           fontSize: 10.sp,
                           fontWeight: FontWeight.w600,
                         ),
@@ -423,13 +530,9 @@ class _AmountDateSection extends StatelessWidget {
                       SizedBox(height: 3.h),
                       Text(
                         date == null
-                            ? AppLocalizations.of(context)!
-                            .selectDate
+                            ? AppLocalizations.of(context)!.selectDate
                             : DateFormat('dd/MM/yyyy').format(date!),
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.copyWith(
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           fontSize: 13.sp,
                           fontWeight: FontWeight.w600,
                         ),

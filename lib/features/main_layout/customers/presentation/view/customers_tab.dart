@@ -4,10 +4,12 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
 import 'package:smart_installment_management/core/routes/app_routes.dart';
 import 'package:smart_installment_management/core/utils/extensions/extensions.dart';
+import 'package:smart_installment_management/core/utils/ui_utils.dart';
 import 'package:smart_installment_management/core/widgets/custom_search_text_field.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/cubit/customers_cubit.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/cubit/customers_state.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
+import 'package:smart_installment_management/features/main_layout/customers/presentation/widgets/archive_customers_page.dart';
 import 'package:smart_installment_management/features/main_layout/customers/presentation/widgets/calculator_dialog.dart';
 import 'package:smart_installment_management/features/main_layout/customers/presentation/widgets/custom_filter_search.dart';
 import 'package:smart_installment_management/features/main_layout/customers/presentation/widgets/customer_card.dart';
@@ -33,7 +35,6 @@ class _CustomersTabState extends State<CustomersTab> {
   @override
   void initState() {
     super.initState();
-
     _customersCubit = CustomersCubit();
     _searchController = TextEditingController();
   }
@@ -45,19 +46,6 @@ class _CustomersTabState extends State<CustomersTab> {
     super.dispose();
   }
 
-  int _getSelectedGroupIndex(CustomersState state) {
-    if (state.selectedGroupId == '__all__') return 0;
-    if (state.selectedGroupId == '__other__') return 1;
-
-    for (int i = 0; i < state.groups.length; i++) {
-      if (state.groups[i].id == state.selectedGroupId) {
-        return i + 2;
-      }
-    }
-
-    return 0;
-  }
-
   Future<void> _showCustomersFilter(
     BuildContext context,
     CustomersState state,
@@ -67,7 +55,6 @@ class _CustomersTabState extends State<CustomersTab> {
 
     String selectedGroupId = state.selectedGroupId;
     int selectedStatusIndex = state.selectedFilterIndex;
-
     final groups = state.groups;
 
     if (selectedStatusIndex >= getFilter(context).length) {
@@ -109,7 +96,6 @@ class _CustomersTabState extends State<CustomersTab> {
               ],
               onChangedGroups: (value) {
                 if (value == null) return;
-
                 setSheetState(() {
                   selectedGroupId = value;
                 });
@@ -124,7 +110,6 @@ class _CustomersTabState extends State<CustomersTab> {
               ],
               onChangedStatus: (value) {
                 if (value == null) return;
-
                 setSheetState(() {
                   selectedStatusIndex = value;
                 });
@@ -148,6 +133,74 @@ class _CustomersTabState extends State<CustomersTab> {
     );
   }
 
+  Future<void> _showArchiveConfirmation(
+    BuildContext context,
+    CustomerModel customer,
+  ) async {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(isArabic ? 'أرشفة العميل' : 'Archive Customer'),
+          content: Text(
+            isArabic
+                ? 'هل تريد أرشفة ${customer.customerName}؟ يمكنك استعادته لاحقًا من الأرشيف.'
+                : 'Do you want to archive ${customer.customerName}? You can restore the customer later.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(
+                isArabic ? 'إلغاء' : 'Cancel',
+                style: theme.textTheme.titleSmall!.copyWith(
+                  color: isDark ? ColorManager.redErrorDark : ColorManager.red,
+                  fontSize: 14.sp,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(
+                isArabic ? 'أرشفة' : 'Archive',
+                style: theme.textTheme.titleSmall!.copyWith(
+                  color: isDark
+                      ? ColorManager.darkAccentGreen
+                      : ColorManager.primaryColor,
+                  fontSize: 14.sp,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      UiUtils.showLoading(context);
+      await _customersCubit.archiveCustomer(customer);
+      if (!mounted) return;
+      UiUtils.hideLoading(context);
+      UiUtils.showToast(
+        isArabic ? 'تمت أرشفة العميل بنجاح' : 'Customer archived successfully',
+        backgroundColor: Colors.green,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      UiUtils.hideLoading(context);
+
+      UiUtils.showError(
+        context,
+        isArabic ? 'تعذرت أرشفة العميل' : 'Could not archive customer',
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider<CustomersCubit>.value(
@@ -162,8 +215,6 @@ class _CustomersTabState extends State<CustomersTab> {
             floatingActionButton: FloatingActionButton(
               onPressed: () async {
                 await Navigator.pushNamed(context, AppRoutes.addNewCustomer);
-
-                // Firestore stream updates the list automatically.
               },
               child: Icon(Icons.add, color: ColorManager.white, size: 28.r),
             ),
@@ -184,22 +235,51 @@ class _CustomersTabState extends State<CustomersTab> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        IconButton(
-                          onPressed: () {
-                            CalculatorDialog.show(context);
-                          },
-                          icon: Icon(
-                            Icons.calculate_outlined,
-                            size: 26.r,
-                            color: theme.brightness == Brightness.dark
-                                ? ColorManager.darkAccentGreen
-                                : ColorManager.primaryColor,
-                          ),
-                          tooltip: 'Calculator',
+                        Row(
+                          children: [
+                            IconButton(
+                              tooltip:
+                                  Localizations.localeOf(
+                                        context,
+                                      ).languageCode ==
+                                      'ar'
+                                  ? 'أرشيف العملاء'
+                                  : 'Archived Customers',
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ArchiveCustomersPage(
+                                      customersCubit: _customersCubit,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: Icon(
+                                Icons.archive_outlined,
+                                size: 25.r,
+                                color: theme.brightness == Brightness.dark
+                                    ? ColorManager.darkAccentGreen
+                                    : ColorManager.primaryColor,
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () {
+                                CalculatorDialog.show(context);
+                              },
+                              icon: Icon(
+                                Icons.calculate_outlined,
+                                size: 26.r,
+                                color: theme.brightness == Brightness.dark
+                                    ? ColorManager.darkAccentGreen
+                                    : ColorManager.primaryColor,
+                              ),
+                              tooltip: 'Calculator',
+                            ),
+                          ],
                         ),
                       ],
                     ),
-
                     if (state.isLoading && state.allCustomers.isEmpty)
                       const Expanded(
                         child: Center(child: CircularProgressIndicator()),
@@ -286,7 +366,8 @@ class _CustomersTabState extends State<CustomersTab> {
                                 child: Padding(
                                   padding: REdgeInsets.all(20),
                                   child: Text(
-                                    appLocalizations.no_customers_match_your_search_or_filter,
+                                    appLocalizations
+                                        .no_customers_match_your_search_or_filter,
                                     textAlign: TextAlign.center,
                                     style: theme.textTheme.bodyMedium,
                                   ),
@@ -317,6 +398,12 @@ class _CustomersTabState extends State<CustomersTab> {
                                         context,
                                         AppRoutes.payInstallment,
                                         arguments: customer,
+                                      );
+                                    },
+                                    onArchive: () {
+                                      _showArchiveConfirmation(
+                                        context,
+                                        customer,
                                       );
                                     },
                                   );

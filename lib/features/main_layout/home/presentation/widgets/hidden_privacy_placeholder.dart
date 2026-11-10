@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/l10n/app_localizations.dart';
 
 class HiddenPrivacyPlaceholder extends StatelessWidget {
   final String userName;
@@ -15,8 +16,8 @@ class HiddenPrivacyPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Column(
       children: [
         Container(
@@ -25,14 +26,8 @@ class HiddenPrivacyPlaceholder extends StatelessWidget {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: isDark
-                  ? [
-                ColorManager.darkSurfaceVariant,
-                ColorManager.darkSurface,
-              ]
-                  : [
-                ColorManager.primaryColor,
-                ColorManager.green5f,
-              ],
+                  ? [ColorManager.darkSurfaceVariant, ColorManager.darkSurface]
+                  : [ColorManager.primaryColor, ColorManager.green5f],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -58,7 +53,7 @@ class HiddenPrivacyPlaceholder extends StatelessWidget {
               ),
               SizedBox(height: 14.h),
               Text(
-                'Financial Privacy Active',
+                l10n.financialPrivacyActive,
                 style: GoogleFonts.inter(
                   fontSize: 18.sp,
                   fontWeight: FontWeight.bold,
@@ -67,7 +62,7 @@ class HiddenPrivacyPlaceholder extends StatelessWidget {
               ),
               SizedBox(height: 6.h),
               Text(
-                'Your account balances and transaction totals are currently hidden for security.',
+                l10n.financialPrivacyDescription,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.inter(
                   fontSize: 12.sp,
@@ -86,7 +81,7 @@ class HiddenPrivacyPlaceholder extends StatelessWidget {
                       : ColorManager.primaryColor,
                 ),
                 label: Text(
-                  'Show Dashboard Details',
+                  l10n.showDashboardDetails,
                   style: GoogleFonts.inter(
                     fontSize: 13.sp,
                     fontWeight: FontWeight.bold,
@@ -114,8 +109,8 @@ class HiddenPrivacyPlaceholder extends StatelessWidget {
                 context: context,
                 isDark: isDark,
                 icon: Icons.lock_clock_outlined,
-                title: 'Data Safe',
-                subtitle: 'Protected Mode',
+                title: l10n.dataSafe,
+                subtitle: l10n.protectedMode,
               ),
             ),
             SizedBox(width: 10.w),
@@ -124,8 +119,8 @@ class HiddenPrivacyPlaceholder extends StatelessWidget {
                 context: context,
                 isDark: isDark,
                 icon: Icons.verified_user_outlined,
-                title: 'Private',
-                subtitle: 'Session Shield',
+                title: l10n.private,
+                subtitle: l10n.sessionShield,
               ),
             ),
           ],

@@ -1,4 +1,4 @@
-enum PartnerType { admin, primary, secondary }
+enum PartnerType { admin, secondary }
 
 class PartnerModel {
   final String id;
@@ -10,6 +10,11 @@ class PartnerModel {
   final double profitMargin;
   final PartnerType type;
 
+  // Calculated values
+  final double partnersPercentage;
+  final double partnerNetProfit;
+  final double partnerNewCapital;
+
   const PartnerModel({
     required this.id,
     required this.name,
@@ -18,18 +23,15 @@ class PartnerModel {
     required this.phone,
     required this.mainCapital,
     required this.profitMargin,
-    this.type = PartnerType.primary,
+    this.type = PartnerType.secondary,
+    this.partnersPercentage = 0,
+    this.partnerNetProfit = 0,
+    this.partnerNewCapital = 0,
   });
 
   bool get isAdmin => type == PartnerType.admin;
 
-  bool get isPrimary => type == PartnerType.primary;
-
   bool get isSecondary => type == PartnerType.secondary;
-
-  double get newCapital {
-    return mainCapital + (mainCapital * profitMargin / 100);
-  }
 
   PartnerModel copyWith({
     String? id,
@@ -41,6 +43,9 @@ class PartnerModel {
     double? mainCapital,
     double? profitMargin,
     PartnerType? type,
+    double? partnersPercentage,
+    double? partnerNetProfit,
+    double? partnerNewCapital,
   }) {
     return PartnerModel(
       id: id ?? this.id,
@@ -51,6 +56,9 @@ class PartnerModel {
       mainCapital: mainCapital ?? this.mainCapital,
       profitMargin: profitMargin ?? this.profitMargin,
       type: type ?? this.type,
+      partnersPercentage: partnersPercentage ?? this.partnersPercentage,
+      partnerNetProfit: partnerNetProfit ?? this.partnerNetProfit,
+      partnerNewCapital: partnerNewCapital ?? this.partnerNewCapital,
     );
   }
 
@@ -61,22 +69,21 @@ class PartnerModel {
       'address': address,
       'phone': phone,
       'mainCapital': mainCapital,
-      'profitMargin': profitMargin,
+      'profitMargin': isAdmin ? 100.0 : profitMargin,
       'partnerType': type.name,
+      'partnersPercentage': partnersPercentage,
+      'partnerNetProfit': partnerNetProfit,
+      'partnerNewCapital': partnerNewCapital,
     };
   }
 
   factory PartnerModel.fromMap(Map<String, dynamic> map, {required String id}) {
-    PartnerType parsedType = PartnerType.primary;
+    final typeValue = (map['partnerType'] ?? map['partner_type'] ?? 'secondary')
+        .toString();
 
-    final typeValue = map['partnerType'] ?? map['partner_type'];
-
-    for (final type in PartnerType.values) {
-      if (type.name == typeValue) {
-        parsedType = type;
-        break;
-      }
-    }
+    final parsedType = typeValue == 'admin'
+        ? PartnerType.admin
+        : PartnerType.secondary;
 
     return PartnerModel(
       id: id,
@@ -85,13 +92,19 @@ class PartnerModel {
       address: map['address']?.toString() ?? '',
       phone: map['phone']?.toString() ?? '',
       mainCapital: _toDouble(map['mainCapital']),
-      profitMargin: _toDouble(map['profitMargin']),
+      profitMargin: parsedType == PartnerType.admin
+          ? 100
+          : _toDouble(map['profitMargin']),
       type: parsedType,
+      partnersPercentage: _toDouble(map['partnersPercentage']),
+      partnerNetProfit: _toDouble(map['partnerNetProfit']),
+      partnerNewCapital: _toDouble(map['partnerNewCapital']),
     );
   }
 
   static double _toDouble(dynamic value) {
     if (value is num) return value.toDouble();
+
     return double.tryParse(value?.toString() ?? '') ?? 0;
   }
 }

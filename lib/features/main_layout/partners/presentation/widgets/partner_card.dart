@@ -8,18 +8,22 @@ class PartnerCard extends StatelessWidget {
   final PartnerModel partner;
   final String currency;
   final double secondaryProfitTotal;
+  final double totalCapital;
   final VoidCallback? onTap;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final double homeNewCapital;
 
   const PartnerCard({
     super.key,
     required this.partner,
     required this.currency,
     this.secondaryProfitTotal = 0,
+    required this.totalCapital,
     this.onTap,
     this.onEdit,
     this.onDelete,
+    required this.homeNewCapital,
   });
 
   @override
@@ -39,15 +43,21 @@ class PartnerCard extends StatelessWidget {
         ? ColorManager.darkAccentGreen
         : ColorManager.green;
 
-    final typeLabel = partner.isAdmin
-        ? l10n.admin
-        : partner.isPrimary
-        ? l10n.primaryPartner
-        : l10n.secondaryPartner;
+    final typeLabel = partner.isAdmin ? l10n.admin : l10n.secondaryPartner;
+
+    final capitalPercentage = partner.partnersPercentage;
+
+    final partnerProfit = partner.partnerNetProfit;
+
+    final partnerNewCapital = partner.partnerNewCapital;
+
+    final actualProfitPercentage = partner.mainCapital > 0
+        ? (partnerProfit / partner.mainCapital) * 100
+        : 0.0;
 
     final profitLabel = partner.isAdmin
-        ? '+100%'
-        : '+${partner.profitMargin.toStringAsFixed(0)}%';
+        ? '100%'
+        : '${partner.profitMargin.toStringAsFixed(2)}%';
 
     ImageProvider? imageProvider;
 
@@ -73,6 +83,7 @@ class PartnerCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 CircleAvatar(
                   radius: 24.r,
@@ -80,15 +91,15 @@ class PartnerCard extends StatelessWidget {
                   backgroundImage: imageProvider,
                   child: imageProvider == null
                       ? Text(
-                          partner.name.isEmpty
-                              ? 'P'
-                              : partner.name[0].toUpperCase(),
-                          style: TextStyle(
-                            color: accentColor,
-                            fontSize: 16.sp,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        )
+                    partner.name.isEmpty
+                        ? 'P'
+                        : partner.name[0].toUpperCase(),
+                    style: TextStyle(
+                      color: accentColor,
+                      fontSize: 16.sp,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )
                       : null,
                 ),
                 SizedBox(width: 10.w),
@@ -142,16 +153,22 @@ class PartnerCard extends StatelessWidget {
                     ),
                     if (partner.isAdmin) ...[
                       SizedBox(height: 3.h),
-                      Text(
-                        '${l10n.secondaryProfitTotal}: '
-                        '${secondaryProfitTotal.toStringAsFixed(0)}%',
-                        textAlign: TextAlign.end,
-                        style: TextStyle(color: mutedColor, fontSize: 9.sp),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: 120.w),
+                        child: Text(
+                          '${l10n.secondaryProfitTotal}: ${secondaryProfitTotal.toStringAsFixed(2)}%',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(color: mutedColor, fontSize: 9.sp),
+                        ),
                       ),
                     ],
                   ],
                 ),
                 PopupMenuButton<String>(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
                   onSelected: (value) {
                     if (value == 'edit') {
                       onEdit?.call();
@@ -216,7 +233,7 @@ class PartnerCard extends StatelessWidget {
                   ),
                 ],
                 if (partner.address.isNotEmpty) ...[
-                  SizedBox(width: 6.h),
+                  SizedBox(width: 6.w),
                   Expanded(
                     child: Row(
                       children: [
@@ -250,17 +267,21 @@ class PartnerCard extends StatelessWidget {
                   child: _capitalBox(
                     label: l10n.mainCapital,
                     value:
-                        '${partner.mainCapital.toStringAsFixed(2)} $currency',
+                    '${partner.mainCapital.toStringAsFixed(2)} $currency',
+                    percentage: '${capitalPercentage.toStringAsFixed(2)}%',
                     background: innerBg,
                     labelColor: mutedColor,
                     valueColor: textColor,
+                    percentageColor: accentColor,
                   ),
                 ),
                 SizedBox(width: 10.w),
                 Expanded(
                   child: _capitalBox(
                     label: l10n.newCapital,
-                    value: '${partner.newCapital.toStringAsFixed(2)} $currency',
+                    value: '${partnerNewCapital.toStringAsFixed(2)} $currency',
+                    percentage: '${actualProfitPercentage.toStringAsFixed(2)}%',
+                    percentageColor: accentColor,
                     background: innerBg,
                     labelColor: mutedColor,
                     valueColor: accentColor,
@@ -280,6 +301,8 @@ class PartnerCard extends StatelessWidget {
     required Color background,
     required Color labelColor,
     required Color valueColor,
+    String? percentage,
+    Color? percentageColor,
   }) {
     return Container(
       padding: REdgeInsets.symmetric(horizontal: 8, vertical: 10),
@@ -306,6 +329,18 @@ class PartnerCard extends StatelessWidget {
               color: valueColor,
             ),
           ),
+          if (percentage != null) ...[
+            SizedBox(height: 4.h),
+            Text(
+              percentage,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.sp,
+                fontWeight: FontWeight.bold,
+                color: percentageColor,
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -23,6 +23,8 @@ abstract class ColorManager {
 
   static const Color white = Color(0xFFFFFFFF);
   static const Color black = Color(0xFF181C1C);
+  static const Color unPaidLightColor = Color(0xFF2563EB);
+  static const Color unPaidDarkColor = Color(0xFF60A5FA);
 
   // ==========================================
   // Light Mode Colors

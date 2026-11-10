@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:smart_installment_management/core/firebase/taqseet_firestore_services.dart';
 import 'package:smart_installment_management/core/utils/helper/payment_status_helper.dart';
@@ -14,6 +15,14 @@ import '../../../../../core/services/cloudinary_services.dart';
 class GroupsCubit extends Cubit<GroupsState> {
   GroupsCubit() : super(GroupsInitial());
 
+  // Local ID used only inside the app.
+  static const String otherGroupId = '__other__';
+
+  // Valid Firestore document ID.
+  static const String otherGroupDocumentId = 'system_other_group';
+
+  static const String otherGroupTitle = 'Other';
+
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _groupsSubscription;
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
@@ -23,8 +32,12 @@ class GroupsCubit extends Cubit<GroupsState> {
   List<CustomerModel> _customers = [];
   List<GroupModel> _groups = [];
 
+  GroupModel? _savedOtherGroup;
+
   bool _hasGroupsSnapshot = false;
   bool _hasCustomersSnapshot = false;
+
+  bool _otherWritePending = false;
 
   final Set<String> _pendingMonthlyWrites = {};
 
@@ -40,6 +53,7 @@ class GroupsCubit extends Cubit<GroupsState> {
     final text = value.trim();
 
     final isoDate = DateTime.tryParse(text);
+
     if (isoDate != null) {
       return DateTime(isoDate.year, isoDate.month, isoDate.day);
     }
@@ -82,6 +96,7 @@ class GroupsCubit extends Cubit<GroupsState> {
       };
 
       final monthText = parts[1].toLowerCase();
+
       final shortMonth = monthText.length >= 3
           ? monthText.substring(0, 3)
           : monthText;
@@ -116,11 +131,17 @@ class GroupsCubit extends Cubit<GroupsState> {
               if (isClosed) return;
 
               _savedGroups = [];
+              _savedOtherGroup = null;
 
               for (final document in snapshot.docs) {
-                _savedGroups.add(
-                  GroupModel.fromMap(document.data(), id: document.id),
-                );
+                final data = document.data();
+
+                if (document.id == otherGroupDocumentId) {
+                  // Convert the Firebase document ID to the local filter ID.
+                  _savedOtherGroup = GroupModel.fromMap(data, id: otherGroupId);
+                } else {
+                  _savedGroups.add(GroupModel.fromMap(data, id: document.id));
+                }
               }
 
               _hasGroupsSnapshot = true;
@@ -129,6 +150,7 @@ class GroupsCubit extends Cubit<GroupsState> {
             onError: (error) {
               if (isClosed) return;
 
+              debugPrint('Load groups error: $error');
               emit(GroupsError('Unable to load groups. Please try again.'));
             },
           );
@@ -155,12 +177,14 @@ class GroupsCubit extends Cubit<GroupsState> {
             onError: (error) {
               if (isClosed) return;
 
+              debugPrint('Load customers error: $error');
               emit(GroupsError('Unable to load customers. Please try again.'));
             },
           );
     } catch (error) {
       if (isClosed) return;
 
+      debugPrint('GroupsCubit load error: $error');
       emit(GroupsError('Unable to load groups. Please try again.'));
     }
   }
@@ -182,14 +206,6 @@ class GroupsCubit extends Cubit<GroupsState> {
     return false;
   }
 
-  // Target:
-  // - Down payment for contracts created in the selected month.
-  // - Installments due in the selected month.
-  //
-  // Collection:
-  // - Down payment actually received in the selected month.
-  // - Installment payments actually received in the selected month,
-  //   regardless of the installment's due date.
   Map<String, double> _calculateMonthlyStats(
     List<CustomerModel> customers,
     String monthKey,
@@ -230,13 +246,44 @@ class GroupsCubit extends Cubit<GroupsState> {
     return {'target': target, 'collection': collection};
   }
 
+  Map<String, dynamic> _updateMonthlyHistory({
+    required Map<String, dynamic> oldHistory,
+    required String monthKey,
+    required double target,
+    required double collection,
+  }) {
+    final history = Map<String, dynamic>.from(oldHistory);
+    final oldMonth = history[monthKey];
+
+    final oldTarget = oldMonth is Map
+        ? (oldMonth['target'] as num?)?.toDouble() ?? 0.0
+        : 0.0;
+
+    final oldCollection = oldMonth is Map
+        ? (oldMonth['collection'] as num?)?.toDouble() ?? 0.0
+        : 0.0;
+
+    if (oldMonth is Map && oldTarget == target && oldCollection == collection) {
+      return history;
+    }
+
+    history[monthKey] = {
+      'target': target,
+      'collection': collection,
+      'progress': target <= 0 ? 0.0 : (collection / target).clamp(0.0, 1.0),
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+
+    return history;
+  }
+
   void _saveMonthlyStatsIfChanged({
     required GroupModel group,
     required String monthKey,
     required double target,
     required double collection,
   }) {
-    if (group.id.isEmpty || group.id == '__other__') return;
+    if (group.id.isEmpty || group.id == otherGroupId) return;
 
     final oldMonth = group.monthlyStats[monthKey];
 
@@ -261,34 +308,208 @@ class GroupsCubit extends Cubit<GroupsState> {
 
     if (_pendingMonthlyWrites.contains(writeKey)) return;
 
-    final history = Map<String, dynamic>.from(group.monthlyStats);
-
-    history[monthKey] = {
-      'target': target,
-      'collection': collection,
-      'progress': target <= 0 ? 0.0 : (collection / target).clamp(0.0, 1.0),
-      'updatedAt': DateTime.now().toIso8601String(),
-    };
-
-    _pendingMonthlyWrites.add(writeKey);
+    final history = _updateMonthlyHistory(
+      oldHistory: group.monthlyStats,
+      monthKey: monthKey,
+      target: target,
+      collection: collection,
+    );
 
     unawaited(
-      TaqseetFirestoreServices.saveRecord(
-            type: 'group',
-            documentId: group.id,
-            data: {
-              'currentMonthKey': monthKey,
-              'monthTarget': target,
-              'monthCollection': collection,
-              'monthlyStats': history,
-            },
-          )
-          .catchError((error) {
-            // A later snapshot can retry the write.
-          })
-          .whenComplete(() {
-            _pendingMonthlyWrites.remove(writeKey);
-          }),
+      _saveMonthlyStats(
+        groupId: group.id,
+        monthKey: monthKey,
+        target: target,
+        collection: collection,
+        history: history,
+        writeKey: writeKey,
+      ),
+    );
+  }
+
+  Future<void> _saveMonthlyStats({
+    required String groupId,
+    required String monthKey,
+    required double target,
+    required double collection,
+    required Map<String, dynamic> history,
+    required String writeKey,
+  }) async {
+    _pendingMonthlyWrites.add(writeKey);
+
+    try {
+      await TaqseetFirestoreServices.saveRecord(
+        type: 'group',
+        documentId: groupId,
+        data: {
+          'currentMonthKey': monthKey,
+          'monthTarget': target,
+          'monthCollection': collection,
+          'monthlyStats': history,
+        },
+      );
+    } catch (error) {
+      debugPrint('Save monthly group stats error: $error');
+    } finally {
+      _pendingMonthlyWrites.remove(writeKey);
+    }
+  }
+
+  void _saveOtherGroupIfChanged({required GroupModel otherGroup}) {
+    if (_otherWritePending) return;
+
+    final oldGroup = _savedOtherGroup;
+
+    bool hasChanged = oldGroup == null;
+
+    if (oldGroup != null) {
+      hasChanged =
+          oldGroup.clientsCount != otherGroup.clientsCount ||
+          oldGroup.dueCount != otherGroup.dueCount ||
+          oldGroup.dueTodayCount != otherGroup.dueTodayCount ||
+          oldGroup.overdueCount != otherGroup.overdueCount ||
+          oldGroup.completedCount != otherGroup.completedCount ||
+          oldGroup.totalValue != otherGroup.totalValue ||
+          oldGroup.collectedValue != otherGroup.collectedValue ||
+          oldGroup.remainingValue != otherGroup.remainingValue ||
+          oldGroup.currentMonthKey != otherGroup.currentMonthKey ||
+          oldGroup.monthTarget != otherGroup.monthTarget ||
+          oldGroup.monthCollection != otherGroup.monthCollection;
+    }
+
+    final history = _updateMonthlyHistory(
+      oldHistory: oldGroup?.monthlyStats ?? {},
+      monthKey: otherGroup.currentMonthKey,
+      target: otherGroup.monthTarget,
+      collection: otherGroup.monthCollection,
+    );
+
+    final oldMonth = oldGroup?.monthlyStats[otherGroup.currentMonthKey];
+
+    if (oldMonth is Map) {
+      final oldTarget = (oldMonth['target'] as num?)?.toDouble() ?? 0.0;
+
+      final oldCollection = (oldMonth['collection'] as num?)?.toDouble() ?? 0.0;
+
+      if (oldTarget != otherGroup.monthTarget ||
+          oldCollection != otherGroup.monthCollection) {
+        hasChanged = true;
+      }
+    } else {
+      hasChanged = true;
+    }
+
+    if (!hasChanged) return;
+
+    unawaited(_writeOtherGroup(otherGroup: otherGroup, history: history));
+  }
+
+  Future<void> _writeOtherGroup({
+    required GroupModel otherGroup,
+    required Map<String, dynamic> history,
+  }) async {
+    if (_otherWritePending) return;
+
+    _otherWritePending = true;
+
+    try {
+      await TaqseetFirestoreServices.saveRecord(
+        type: 'group',
+
+        // Never use the local "__other__" ID in Firestore.
+        documentId: otherGroupDocumentId,
+
+        data: {
+          'groupTitle': otherGroupTitle,
+          'collectorName': '',
+          'collectorPhone': '',
+          'address': '',
+          'imageUrl': null,
+          'clientsCount': otherGroup.clientsCount,
+          'dueCount': otherGroup.dueCount,
+          'dueTodayCount': otherGroup.dueTodayCount,
+          'overdueCount': otherGroup.overdueCount,
+          'completedCount': otherGroup.completedCount,
+          'totalValue': otherGroup.totalValue,
+          'collectedValue': otherGroup.collectedValue,
+          'remainingValue': otherGroup.remainingValue,
+          'currentMonthKey': otherGroup.currentMonthKey,
+          'monthTarget': otherGroup.monthTarget,
+          'monthCollection': otherGroup.monthCollection,
+          'monthlyStats': history,
+          'isSystemGroup': true,
+        },
+      );
+    } catch (error) {
+      debugPrint('Save Other group error: $error');
+    } finally {
+      _otherWritePending = false;
+    }
+  }
+
+  GroupModel _buildGroupSummary({
+    required GroupModel group,
+    required List<CustomerModel> customers,
+    required String monthKey,
+  }) {
+    int dueCount = 0;
+    int dueTodayCount = 0;
+    int overdueCount = 0;
+    int completedCount = 0;
+
+    double totalValue = 0;
+    double collectedValue = 0;
+    double remainingValue = 0;
+
+    for (final customer in customers) {
+      totalValue += customer.sellingPrice;
+      collectedValue += customer.totalPaid;
+      remainingValue += customer.remainingValue;
+
+      final updatedCustomer = PaymentStatusHelper.updateCustomer(customer);
+
+      final status = updatedCustomer.status.trim().toLowerCase();
+
+      if (status == 'due') {
+        dueCount++;
+        dueTodayCount++;
+      } else if (status == 'overdue') {
+        dueCount++;
+        overdueCount++;
+      } else if (status == 'unpaid') {
+        dueCount++;
+      }
+
+      if (status == 'paid' || updatedCustomer.remainingValue <= 0) {
+        completedCount++;
+      }
+    }
+
+    final monthly = _calculateMonthlyStats(customers, monthKey);
+
+    final monthTarget = monthly['target'] ?? 0.0;
+    final monthCollection = monthly['collection'] ?? 0.0;
+
+    final history = _updateMonthlyHistory(
+      oldHistory: group.monthlyStats,
+      monthKey: monthKey,
+      target: monthTarget,
+      collection: monthCollection,
+    );
+
+    return group.copyWith(
+      clientsCount: customers.length,
+      dueCount: dueCount,
+      dueTodayCount: dueTodayCount,
+      overdueCount: overdueCount,
+      completedCount: completedCount,
+      totalValue: totalValue,
+      collectedValue: collectedValue,
+      remainingValue: remainingValue,
+      currentMonthKey: monthKey,
+      monthTarget: monthTarget,
+      monthCollection: monthCollection,
+      monthlyStats: history,
     );
   }
 
@@ -301,148 +522,60 @@ class GroupsCubit extends Cubit<GroupsState> {
     final monthKey = _monthKey(DateTime.now());
 
     for (final group in _savedGroups) {
-      int clientsCount = 0;
-      int dueCount = 0;
-      int dueTodayCount = 0;
-      int overdueCount = 0;
-      int completedCount = 0;
-
-      double totalValue = 0;
-      double collectedValue = 0;
-      double remainingValue = 0;
-
       final groupCustomers = <CustomerModel>[];
 
       for (final customer in _customers) {
-        if (!_belongsToGroup(customer, group)) continue;
-
-        groupCustomers.add(customer);
-
-        clientsCount++;
-        totalValue += customer.sellingPrice;
-        collectedValue += customer.totalPaid;
-        remainingValue += customer.remainingValue;
-
-        final updatedCustomer = PaymentStatusHelper.updateCustomer(customer);
-
-        final status = updatedCustomer.status.trim().toLowerCase();
-
-        if (status == 'due') {
-          dueCount++;
-          dueTodayCount++;
-        } else if (status == 'overdue') {
-          dueCount++;
-          overdueCount++;
-        } else if (status == 'unpaid') {
-          dueCount++;
-        }
-
-        if (status == 'paid' || updatedCustomer.remainingValue <= 0) {
-          completedCount++;
+        if (_belongsToGroup(customer, group)) {
+          groupCustomers.add(customer);
         }
       }
 
-      final monthly = _calculateMonthlyStats(groupCustomers, monthKey);
-
-      final monthTarget = monthly['target'] ?? 0.0;
-      final monthCollection = monthly['collection'] ?? 0.0;
+      final updatedGroup = _buildGroupSummary(
+        group: group,
+        customers: groupCustomers,
+        monthKey: monthKey,
+      );
 
       _saveMonthlyStatsIfChanged(
         group: group,
         monthKey: monthKey,
-        target: monthTarget,
-        collection: monthCollection,
+        target: updatedGroup.monthTarget,
+        collection: updatedGroup.monthCollection,
       );
 
-      final history = Map<String, dynamic>.from(group.monthlyStats);
-
-      history[monthKey] = {
-        'target': monthTarget,
-        'collection': monthCollection,
-        'progress': monthTarget <= 0
-            ? 0.0
-            : (monthCollection / monthTarget).clamp(0.0, 1.0),
-      };
-
-      updatedGroups.add(
-        group.copyWith(
-          clientsCount: clientsCount,
-          dueCount: dueCount,
-          totalValue: totalValue,
-          collectedValue: collectedValue,
-          remainingValue: remainingValue,
-          dueTodayCount: dueTodayCount,
-          overdueCount: overdueCount,
-          completedCount: completedCount,
-          currentMonthKey: monthKey,
-          monthTarget: monthTarget,
-          monthCollection: monthCollection,
-          monthlyStats: history,
-        ),
-      );
+      updatedGroups.add(updatedGroup);
     }
 
     final otherCustomers = <CustomerModel>[];
 
-    int otherDueCount = 0;
-    int otherDueTodayCount = 0;
-    int otherOverdueCount = 0;
-    int otherCompletedCount = 0;
-
-    double otherTotalValue = 0;
-    double otherCollectedValue = 0;
-    double otherRemainingValue = 0;
-
     for (final customer in _customers) {
-      if (_belongsToAnySavedGroup(customer)) continue;
-
-      otherCustomers.add(customer);
-
-      otherTotalValue += customer.sellingPrice;
-      otherCollectedValue += customer.totalPaid;
-      otherRemainingValue += customer.remainingValue;
-
-      final updatedCustomer = PaymentStatusHelper.updateCustomer(customer);
-
-      final status = updatedCustomer.status.trim().toLowerCase();
-
-      if (status == 'due') {
-        otherDueCount++;
-        otherDueTodayCount++;
-      } else if (status == 'overdue') {
-        otherDueCount++;
-        otherOverdueCount++;
-      } else if (status == 'unpaid') {
-        otherDueCount++;
-      }
-
-      if (status == 'paid' || updatedCustomer.remainingValue <= 0) {
-        otherCompletedCount++;
+      if (!_belongsToAnySavedGroup(customer)) {
+        otherCustomers.add(customer);
       }
     }
 
+    // Other is calculated locally and saved to Firebase.
     if (otherCustomers.isNotEmpty) {
-      final monthly = _calculateMonthlyStats(otherCustomers, monthKey);
-
-      updatedGroups.add(
-        GroupModel(
-          id: '__other__',
-          groupTitle: 'Other',
-          collectorName: '',
-          collectorPhone: '',
-          clientsCount: otherCustomers.length,
-          dueCount: otherDueCount,
-          totalValue: otherTotalValue,
-          collectedValue: otherCollectedValue,
-          remainingValue: otherRemainingValue,
-          dueTodayCount: otherDueTodayCount,
-          overdueCount: otherOverdueCount,
-          completedCount: otherCompletedCount,
-          currentMonthKey: monthKey,
-          monthTarget: monthly['target'] ?? 0.0,
-          monthCollection: monthly['collection'] ?? 0.0,
-        ),
+      final otherBaseGroup = GroupModel(
+        id: otherGroupId,
+        groupTitle: otherGroupTitle,
+        collectorName: '',
+        collectorPhone: '',
+        currentMonthKey: _savedOtherGroup?.currentMonthKey ?? '',
+        monthTarget: _savedOtherGroup?.monthTarget ?? 0,
+        monthCollection: _savedOtherGroup?.monthCollection ?? 0,
+        monthlyStats: _savedOtherGroup?.monthlyStats ?? {},
       );
+
+      final otherGroup = _buildGroupSummary(
+        group: otherBaseGroup,
+        customers: otherCustomers,
+        monthKey: monthKey,
+      );
+
+      _saveOtherGroupIfChanged(otherGroup: otherGroup);
+
+      updatedGroups.add(otherGroup);
     }
 
     _groups = updatedGroups;
@@ -480,8 +613,11 @@ class GroupsCubit extends Cubit<GroupsState> {
       );
 
       emit(GroupsSaveSuccess());
+
       return true;
     } catch (error) {
+      debugPrint('Add group error: $error');
+
       emit(GroupsSaveError('Unable to save group. Please try again.'));
 
       return false;
@@ -489,11 +625,15 @@ class GroupsCubit extends Cubit<GroupsState> {
   }
 
   Future<void> deleteGroup(String groupId) async {
-    if (groupId == '__other__') return;
+    if (groupId == otherGroupId || groupId == otherGroupDocumentId) {
+      return;
+    }
 
     try {
       await TaqseetFirestoreServices.deleteRecord(documentId: groupId);
     } catch (error) {
+      debugPrint('Delete group error: $error');
+
       if (isClosed) return;
 
       emit(GroupsError('Unable to delete group. Please try again.'));
