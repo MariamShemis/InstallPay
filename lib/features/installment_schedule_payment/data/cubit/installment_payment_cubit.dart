@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+
 import 'package:smart_installment_management/core/firebase/taqseet_firestore_services.dart';
 import 'package:smart_installment_management/core/utils/helper/payment_status_helper.dart';
 import 'package:smart_installment_management/features/installment_schedule_payment/data/cubit/installment_payment_state.dart';
@@ -7,62 +8,15 @@ import 'package:smart_installment_management/features/main_layout/customers/data
 import 'package:smart_installment_management/features/main_layout/customers/data/model/installment_model.dart';
 
 class InstallmentPaymentCubit extends Cubit<InstallmentPaymentState> {
-  InstallmentPaymentCubit(this.customer) : super(InstallmentPaymentInitial());
+  InstallmentPaymentCubit(this.customer)
+      : super(InstallmentPaymentInitial());
 
   CustomerModel customer;
 
   static const double _epsilon = 0.001;
 
-  Future<void> _saveCustomer(CustomerModel updatedCustomer) async {
-    updatedCustomer = _recalculateCustomer(updatedCustomer);
-
-    if (updatedCustomer.isCompleted) {
-      if (!updatedCustomer.isArchived) {
-        updatedCustomer = updatedCustomer.copyWith(
-          isArchived: true,
-          archivedAt: DateTime.now(),
-          archiveReason: 'completed',
-        );
-      }
-    } else if (updatedCustomer.archiveReason == 'completed') {
-      updatedCustomer = updatedCustomer.copyWith(
-        isArchived: false,
-        archiveReason: '',
-        clearArchivedAt: true,
-      );
-    }
-
-    await TaqseetFirestoreServices.saveRecord(
-      type: 'customer',
-      documentId: updatedCustomer.id,
-      data: updatedCustomer.toMap(),
-    );
-
-    customer = updatedCustomer;
-    emit(InstallmentPaymentSuccess(updatedCustomer));
-  }
-
-  CustomerModel _recalculateCustomer(CustomerModel updatedCustomer) {
-    final schedule = _rebalanceSchedule(
-      updatedCustomer.schedule,
-      downPaymentDifference: updatedCustomer.isDownPaymentPaid
-          ? updatedCustomer.downPayment -
-                _getDownPaymentPaidAmount(updatedCustomer)
-          : 0,
-    );
-
-    // paidValue contains installments only.
-    // The down payment is added separately by CustomerModel.totalPaid.
-    double installmentsPaid = 0;
-
-    for (final installment in schedule) {
-      installmentsPaid += installment.paidAmount;
-    }
-
-    return updatedCustomer.copyWith(
-      schedule: schedule,
-      paidValue: installmentsPaid,
-    );
+  double _roundAmount(double value) {
+    return double.parse(value.toStringAsFixed(2));
   }
 
   double _getDownPaymentPaidAmount(CustomerModel customer) {
@@ -75,130 +29,382 @@ class InstallmentPaymentCubit extends Cubit<InstallmentPaymentState> {
     return customer.downPayment;
   }
 
-  List<InstallmentModel> _rebalanceSchedule(
-    List<InstallmentModel> originalSchedule, {
-    double downPaymentDifference = 0,
-  }) {
-    final updatedSchedule = <InstallmentModel>[];
+  // Recalculate all installment amounts from their original values.
+  CustomerModel _recalculateCustomer(CustomerModel updatedCustomer) {
+    double downPaymentDifference = 0;
 
-    // Restore every installment to its original amount first.
-    for (final installment in originalSchedule) {
-      updatedSchedule.add(
-        installment.copyWith(amount: installment.originalAmount),
+    // Only redistribute the down payment difference after it is recorded
+    // as paid. An unpaid down payment remains a separate debt.
+    if (updatedCustomer.isDownPaymentPaid) {
+      downPaymentDifference = _roundAmount(
+        updatedCustomer.downPayment -
+            _getDownPaymentPaidAmount(updatedCustomer),
       );
     }
 
-    // Apply the down payment difference to the schedule.
-    if (downPaymentDifference.abs() > _epsilon) {
-      _distributeDifference(
-        updatedSchedule,
-        downPaymentDifference,
-        excludedIndex: -1,
-      );
+    final updatedSchedule = _rebalanceSchedule(
+      updatedCustomer.schedule,
+      downPaymentDifference: downPaymentDifference,
+    );
+
+    double installmentsPaid = 0;
+
+    for (final installment in updatedSchedule) {
+      installmentsPaid += installment.paidAmount;
     }
 
-    // Apply every recorded installment payment difference.
-    for (int i = 0; i < updatedSchedule.length; i++) {
-      final installment = updatedSchedule[i];
-
-      if (installment.paidAmount <= _epsilon) continue;
-
-      final difference = installment.originalAmount - installment.paidAmount;
-
-      if (difference.abs() <= _epsilon) continue;
-
-      if (difference > 0) {
-        // Underpayment:
-        // Reduce the selected installment and add the difference
-        // to the last installment.
-        final newAmount = installment.amount - difference;
-
-        updatedSchedule[i] = installment.copyWith(
-          amount: newAmount < installment.paidAmount
-              ? installment.paidAmount
-              : newAmount,
-        );
-      }
-
-      // Overpayment:
-      // Reduce the last installment, then the one before it.
-      //
-      // Underpayment:
-      // Add the remaining amount to the last installment.
-      _distributeDifference(updatedSchedule, difference, excludedIndex: i);
-    }
-
-    // Recalculate installment payment statuses.
-    for (int i = 0; i < updatedSchedule.length; i++) {
-      final installment = updatedSchedule[i];
-
-      final isPaid =
-          installment.paidAmount > _epsilon &&
-          installment.remainingAmount <= _epsilon;
-
-      updatedSchedule[i] = installment.copyWith(
-        isPaid: isPaid,
-        status: isPaid
-            ? PaymentStatusHelper.paid
-            : PaymentStatusHelper.statusForDate(installment.dueDate),
-      );
-    }
-
-    return updatedSchedule;
+    return updatedCustomer.copyWith(
+      schedule: updatedSchedule,
+      paidValue: _roundAmount(installmentsPaid),
+    );
   }
 
-  void _distributeDifference(
-    List<InstallmentModel> schedule,
-    double difference, {
-    required int excludedIndex,
-  }) {
-    if (difference.abs() <= _epsilon || schedule.isEmpty) return;
+  // List<InstallmentModel> _rebalanceSchedule(List<InstallmentModel> originalSchedule, {double downPaymentDifference = 0,}) {
+  //   final schedule = <InstallmentModel>[];
+  //
+  //   // Always restore the original contract amounts first.
+  //   for (final installment in originalSchedule) {
+  //     schedule.add(
+  //       installment.copyWith(
+  //         amount: installment.originalAmount,
+  //       ),
+  //     );
+  //   }
+  //
+  //   if (schedule.isEmpty) {
+  //     if (downPaymentDifference.abs() > _epsilon) {
+  //       throw Exception(
+  //         'There is no installment available to receive the amount difference.',
+  //       );
+  //     }
+  //
+  //     return schedule;
+  //   }
+  //
+  //   final lastIndex = schedule.length - 1;
+  //
+  //   // Handle the down payment difference.
+  //   if (downPaymentDifference > _epsilon) {
+  //     // A smaller down payment moves its remaining amount
+  //     // to the last installment.
+  //     _addAmountToLast(schedule, downPaymentDifference);
+  //   } else if (downPaymentDifference < -_epsilon) {
+  //     // An extra down payment reduces the last unpaid installments.
+  //     _deductFromLastInstallments(
+  //       schedule,
+  //       downPaymentDifference.abs(),
+  //       excludedIndex: -1,
+  //     );
+  //   }
+  //
+  //   // Rule 1: Underpayment.
+  //   // The selected installment becomes equal to the paid amount.
+  //   // Its remaining amount moves to the last installment.
+  //   for (int i = 0; i < schedule.length; i++) {
+  //     final installment = schedule[i];
+  //
+  //     if (installment.paidAmount <= _epsilon) continue;
+  //
+  //     final difference = _roundAmount(
+  //       installment.originalAmount - installment.paidAmount,
+  //     );
+  //
+  //     if (difference <= _epsilon) continue;
+  //
+  //     // If the selected installment is already the last installment,
+  //     // there is no other last installment to receive the difference.
+  //     // Keep its original amount in this case.
+  //     if (i == lastIndex) continue;
+  //
+  //     schedule[i] = installment.copyWith(
+  //       amount: _roundAmount(installment.paidAmount),
+  //     );
+  //
+  //     _addAmountToLast(
+  //       schedule,
+  //       difference,
+  //       excludedIndex: i,
+  //     );
+  //   }
+  //
+  //   // Rule 2: Overpayment.
+  //   // Deduct the excess from the last unpaid installments backwards.
+  //   for (int i = 0; i < schedule.length; i++) {
+  //     final installment = schedule[i];
+  //
+  //     if (installment.paidAmount <= _epsilon) continue;
+  //
+  //     final difference = _roundAmount(
+  //       installment.paidAmount - installment.originalAmount,
+  //     );
+  //
+  //     if (difference <= _epsilon) continue;
+  //
+  //     _deductFromLastInstallments(
+  //       schedule,
+  //       difference,
+  //       excludedIndex: i,
+  //     );
+  //   }
+  //
+  //   // Update payment status after all amount changes.
+  //   for (int i = 0; i < schedule.length; i++) {
+  //     final installment = schedule[i];
+  //
+  //     final isPaid =
+  //         installment.paidAmount > _epsilon &&
+  //             installment.remainingAmount <= _epsilon;
+  //
+  //     schedule[i] = installment.copyWith(
+  //       isPaid: isPaid,
+  //       status: isPaid
+  //           ? PaymentStatusHelper.paid
+  //           : PaymentStatusHelper.statusForDate(
+  //         installment.dueDate,
+  //       ),
+  //     );
+  //   }
+  //
+  //   return schedule;
+  // }
 
-    if (difference > 0) {
-      // Add the unpaid difference to the last available installment.
-      for (int i = schedule.length - 1; i >= 0; i--) {
-        if (i == excludedIndex) continue;
+  // Add the difference to the last installment.
+  void _addAmountToLast(List<InstallmentModel> schedule,
+      double difference, {
+        int excludedIndex = -1,
+      }) {
+    if (difference <= _epsilon || schedule.isEmpty) return;
 
-        final installment = schedule[i];
+    final lastIndex = schedule.length - 1;
 
-        schedule[i] = installment.copyWith(
-          amount: installment.amount + difference,
-        );
-
-        return;
-      }
-
-      return;
+    if (lastIndex == excludedIndex) {
+      throw Exception(
+        'There is no other installment to receive the remaining amount.',
+      );
     }
 
-    // Subtract the overpayment from the end of the schedule.
-    double remainingDifference = difference.abs();
+    final lastInstallment = schedule[lastIndex];
 
-    for (int i = schedule.length - 1; i >= 0; i--) {
+    schedule[lastIndex] = lastInstallment.copyWith(
+      amount: _roundAmount(
+        lastInstallment.amount + difference,
+      ),
+    );
+  }
+
+  // Deduct the excess from the last installments backwards.
+  // Never reduce an installment below its already paid amount.
+  void _deductFromLastInstallments(List<InstallmentModel> schedule,
+      double difference, {
+        required int excludedIndex,
+      }) {
+    if (difference <= _epsilon || schedule.isEmpty) return;
+
+    double remainingDifference = _roundAmount(difference);
+
+    for (
+    int i = schedule.length - 1;
+    i >= 0 && remainingDifference > _epsilon;
+    i--
+    ) {
       if (i == excludedIndex) continue;
 
       final installment = schedule[i];
 
-      final availableAmount = installment.amount - installment.paidAmount;
+      final availableAmount = _roundAmount(
+        installment.amount - installment.paidAmount,
+      );
 
       if (availableAmount <= _epsilon) continue;
 
-      double amountToSubtract = remainingDifference;
+      final amountToSubtract =
+      remainingDifference < availableAmount
+          ? remainingDifference
+          : availableAmount;
 
-      if (amountToSubtract > availableAmount) {
-        amountToSubtract = availableAmount;
-      }
-
-      final newAmount = installment.amount - amountToSubtract;
+      final newAmount = _roundAmount(
+        installment.amount - amountToSubtract,
+      );
 
       schedule[i] = installment.copyWith(
         amount: newAmount < _epsilon ? 0 : newAmount,
       );
 
-      remainingDifference -= amountToSubtract;
-
-      if (remainingDifference <= _epsilon) return;
+      remainingDifference = _roundAmount(
+        remainingDifference - amountToSubtract,
+      );
     }
+
+    if (remainingDifference > _epsilon) {
+      throw Exception(
+        'The payment exceeds the remaining installment balance.',
+      );
+    }
+  }
+
+  Future<void> _saveCustomer(CustomerModel updatedCustomer,) async {
+    updatedCustomer = _recalculateCustomer(updatedCustomer);
+
+    updatedCustomer = PaymentStatusHelper.updateCustomer(
+      updatedCustomer,
+    );
+
+    // Automatically archive completed customers.
+    if (updatedCustomer.isCompleted) {
+      if (!updatedCustomer.isArchived) {
+        updatedCustomer = updatedCustomer.copyWith(
+          isArchived: true,
+          archivedAt: DateTime.now(),
+          archiveReason: 'completed',
+        );
+      }
+    } else if (updatedCustomer.archiveReason == 'completed') {
+      // Restore customers that are no longer completed.
+      updatedCustomer = updatedCustomer.copyWith(
+        isArchived: false,
+        archiveReason: '',
+        clearArchivedAt: true,
+      );
+    }
+
+    // Preserve manual archive.
+    await TaqseetFirestoreServices.saveRecord(
+      type: 'customer',
+      documentId: updatedCustomer.id,
+      data: updatedCustomer.toMap(),
+    );
+
+    customer = updatedCustomer;
+
+    emit(InstallmentPaymentSuccess(updatedCustomer));
+  }
+
+  bool _exceedsCustomerBalance(double projectedTotalPaid) {
+    return projectedTotalPaid - customer.sellingPrice > _epsilon;
+  }
+
+  List<InstallmentModel> _rebalanceSchedule(
+      List<InstallmentModel> originalSchedule, {
+        double downPaymentDifference = 0,
+      }) {
+    final schedule = <InstallmentModel>[];
+
+    // Restore original contract amounts.
+    for (final installment in originalSchedule) {
+      schedule.add(
+        installment.copyWith(
+          amount: installment.originalAmount,
+        ),
+      );
+    }
+
+    if (schedule.isEmpty) {
+      if (downPaymentDifference.abs() > _epsilon) {
+        throw Exception(
+          'There is no installment available to receive the amount difference.',
+        );
+      }
+
+      return schedule;
+    }
+
+    final lastIndex = schedule.length - 1;
+
+    // Handle down payment difference.
+    if (downPaymentDifference > _epsilon) {
+      // Smaller down payment increases the last installment.
+      _addAmountToLast(
+        schedule,
+        downPaymentDifference,
+      );
+    } else if (downPaymentDifference < -_epsilon) {
+      // Larger down payment reduces the last unpaid installments.
+      _deductFromLastInstallments(
+        schedule,
+        downPaymentDifference.abs(),
+        excludedIndex: -1,
+      );
+    }
+
+    // Rule 1: Underpayment.
+    // Move the unpaid difference to the last installment.
+    for (int i = 0; i < schedule.length; i++) {
+      final installment = schedule[i];
+
+      if (installment.paidAmount <= _epsilon) continue;
+
+      final difference = _roundAmount(
+        installment.originalAmount - installment.paidAmount,
+      );
+
+      if (difference <= _epsilon) continue;
+
+      // The last installment keeps its original amount
+      // when it is partially paid.
+      if (i == lastIndex) continue;
+
+      schedule[i] = installment.copyWith(
+        amount: _roundAmount(installment.paidAmount),
+      );
+
+      _addAmountToLast(
+        schedule,
+        difference,
+        excludedIndex: i,
+      );
+    }
+
+    // Rule 2: Overpayment.
+    // Extra payments on earlier installments are deducted
+    // from the last unpaid installments.
+    for (int i = 0; i < schedule.length; i++) {
+      final installment = schedule[i];
+
+      if (installment.paidAmount <= _epsilon) continue;
+
+      final difference = _roundAmount(
+        installment.paidAmount - installment.originalAmount,
+      );
+
+      if (difference <= _epsilon) continue;
+
+      // IMPORTANT:
+      // The last installment can exceed its original amount.
+      // It can receive the entire remaining customer balance.
+      if (i == lastIndex) {
+        schedule[i] = installment.copyWith(
+          amount: _roundAmount(installment.paidAmount),
+        );
+
+        continue;
+      }
+
+      _deductFromLastInstallments(
+        schedule,
+        difference,
+        excludedIndex: i,
+      );
+    }
+
+    // Update payment status.
+    for (int i = 0; i < schedule.length; i++) {
+      final installment = schedule[i];
+
+      final isPaid =
+          installment.paidAmount > _epsilon &&
+              installment.remainingAmount <= _epsilon;
+
+      schedule[i] = installment.copyWith(
+        isPaid: isPaid,
+        status: isPaid
+            ? PaymentStatusHelper.paid
+            : PaymentStatusHelper.statusForDate(
+          installment.dueDate,
+        ),
+      );
+    }
+
+    return schedule;
   }
 
   Future<void> confirmPayment({
@@ -215,7 +421,18 @@ class InstallmentPaymentCubit extends Cubit<InstallmentPaymentState> {
 
     if (!paidAmount.isFinite || paidAmount <= 0) {
       emit(
-        InstallmentPaymentError('Payment amount must be greater than zero.'),
+        InstallmentPaymentError(
+          'Payment amount must be greater than zero.',
+        ),
+      );
+      return;
+    }
+
+    if (paidAmount - customer.remainingValue > _epsilon) {
+      emit(
+        InstallmentPaymentError(
+          'The payment cannot exceed the customer remaining balance.',
+        ),
       );
       return;
     }
@@ -223,66 +440,78 @@ class InstallmentPaymentCubit extends Cubit<InstallmentPaymentState> {
     emit(InstallmentPaymentLoading());
 
     try {
-      final paymentDateString = DateFormat('dd/MM/yyyy').format(paymentDate);
+      final paymentDateString =
+      DateFormat('dd/MM/yyyy').format(paymentDate);
 
-      final hasDownPayment = customer.downPayment > 0;
-      final isDownPaymentSelected = hasDownPayment && selectedIndex == 0;
+      final hasDownPayment =
+          customer.downPayment > _epsilon;
+
+      final isDownPaymentSelected =
+          hasDownPayment && selectedIndex == 0;
 
       CustomerModel updatedCustomer;
 
       if (isDownPaymentSelected) {
         if (customer.isDownPaymentPaid) {
           emit(
-            InstallmentPaymentError('The down payment has already been paid.'),
+            InstallmentPaymentError(
+              'The down payment has already been paid.',
+            ),
           );
           return;
         }
 
         updatedCustomer = customer.copyWith(
           isDownPaymentPaid: true,
-          downPaymentPaidAmount: paidAmount,
+          downPaymentPaidAmount: _roundAmount(paidAmount),
           downPaymentPaidAtDate: paymentDateString,
         );
       } else {
-        final scheduleIndex = hasDownPayment
-            ? selectedIndex - 1
-            : selectedIndex;
+        final scheduleIndex =
+        hasDownPayment ? selectedIndex - 1 : selectedIndex;
 
-        if (scheduleIndex < 0 || scheduleIndex >= customer.schedule.length) {
-          emit(InstallmentPaymentError('Invalid installment selected.'));
+        if (scheduleIndex < 0 ||
+            scheduleIndex >= customer.schedule.length) {
+          emit(
+            InstallmentPaymentError('Invalid installment selected.'),
+          );
           return;
         }
 
-        final updatedSchedule = List<InstallmentModel>.from(customer.schedule);
+        final updatedSchedule =
+        List<InstallmentModel>.from(customer.schedule);
 
         final installment = updatedSchedule[scheduleIndex];
 
         if (installment.isPaid ||
-            installment.remainingAmount <= _epsilon ||
-            installment.amount <= _epsilon) {
+            installment.remainingAmount <= _epsilon) {
           emit(
             InstallmentPaymentError(
-              'This installment cannot receive another payment.',
+              'This installment has already been paid.',
             ),
           );
           return;
         }
 
-        final totalPaid = installment.paidAmount + paidAmount;
-
         updatedSchedule[scheduleIndex] = installment.copyWith(
-          paidAmount: totalPaid,
-          isPaid: true,
+          paidAmount: _roundAmount(
+            installment.paidAmount + paidAmount,
+          ),
           paidAtDate: paymentDateString,
-          status: PaymentStatusHelper.paid,
         );
 
-        updatedCustomer = customer.copyWith(schedule: updatedSchedule);
+        updatedCustomer = customer.copyWith(
+          schedule: updatedSchedule,
+        );
       }
 
       await _saveCustomer(updatedCustomer);
     } catch (error) {
-      emit(InstallmentPaymentError('Could not save the payment: $error'));
+      emit(
+        InstallmentPaymentError(
+          'Could not save the payment: $error',
+        ),
+      );
     }
   }
 
@@ -306,38 +535,63 @@ class InstallmentPaymentCubit extends Cubit<InstallmentPaymentState> {
     emit(InstallmentPaymentLoading());
 
     try {
-      final hasDownPayment = customer.downPayment > 0;
+      final hasDownPayment =
+          customer.downPayment > _epsilon;
 
-      final isDownPaymentSelected = hasDownPayment && selectedIndex == 0;
+      final isDownPaymentSelected =
+          hasDownPayment && selectedIndex == 0;
 
-      final paymentDateString = DateFormat('dd/MM/yyyy').format(newPaymentDate);
+      final paymentDateString =
+      DateFormat('dd/MM/yyyy').format(newPaymentDate);
 
       CustomerModel updatedCustomer;
 
       if (isDownPaymentSelected) {
         if (!customer.isDownPaymentPaid) {
           emit(
-            InstallmentPaymentError('The down payment has not been paid yet.'),
+            InstallmentPaymentError(
+              'The down payment has not been paid yet.',
+            ),
+          );
+          return;
+        }
+
+        final oldDownPaymentPaid =
+        _getDownPaymentPaidAmount(customer);
+
+        final projectedTotalPaid = _roundAmount(
+          customer.totalPaid - oldDownPaymentPaid + newAmount,
+        );
+
+        if (_exceedsCustomerBalance(projectedTotalPaid)) {
+          emit(
+            InstallmentPaymentError(
+              'The payment cannot exceed the customer selling price.',
+            ),
           );
           return;
         }
 
         updatedCustomer = customer.copyWith(
-          isDownPaymentPaid: newAmount > 0,
-          downPaymentPaidAmount: newAmount,
-          downPaymentPaidAtDate: newAmount > 0 ? paymentDateString : '',
+          isDownPaymentPaid: newAmount > _epsilon,
+          downPaymentPaidAmount: _roundAmount(newAmount),
+          downPaymentPaidAtDate:
+          newAmount > _epsilon ? paymentDateString : '',
         );
       } else {
-        final scheduleIndex = hasDownPayment
-            ? selectedIndex - 1
-            : selectedIndex;
+        final scheduleIndex =
+        hasDownPayment ? selectedIndex - 1 : selectedIndex;
 
-        if (scheduleIndex < 0 || scheduleIndex >= customer.schedule.length) {
-          emit(InstallmentPaymentError('Invalid installment selected.'));
+        if (scheduleIndex < 0 ||
+            scheduleIndex >= customer.schedule.length) {
+          emit(
+            InstallmentPaymentError('Invalid installment selected.'),
+          );
           return;
         }
 
-        final updatedSchedule = List<InstallmentModel>.from(customer.schedule);
+        final updatedSchedule =
+        List<InstallmentModel>.from(customer.schedule);
 
         final installment = updatedSchedule[scheduleIndex];
 
@@ -350,21 +604,66 @@ class InstallmentPaymentCubit extends Cubit<InstallmentPaymentState> {
           return;
         }
 
-        updatedSchedule[scheduleIndex] = installment.copyWith(
-          paidAmount: newAmount,
-          isPaid: newAmount > 0,
-          paidAtDate: newAmount > 0 ? paymentDateString : '',
-          status: newAmount > 0
-              ? PaymentStatusHelper.paid
-              : PaymentStatusHelper.statusForDate(installment.dueDate),
+        final projectedTotalPaid = _roundAmount(
+          customer.totalPaid -
+              installment.paidAmount +
+              newAmount,
         );
 
-        updatedCustomer = customer.copyWith(schedule: updatedSchedule);
+        if (_exceedsCustomerBalance(projectedTotalPaid)) {
+          emit(
+            InstallmentPaymentError(
+              'The payment cannot exceed the customer selling price.',
+            ),
+          );
+          return;
+        }
+
+        updatedSchedule[scheduleIndex] = installment.copyWith(
+          paidAmount: _roundAmount(newAmount),
+          paidAtDate:
+          newAmount > _epsilon ? paymentDateString : '',
+        );
+
+        updatedCustomer = customer.copyWith(
+          schedule: updatedSchedule,
+        );
       }
 
       await _saveCustomer(updatedCustomer);
     } catch (error) {
-      emit(InstallmentPaymentError('Could not update the payment: $error'));
+      emit(
+        InstallmentPaymentError(
+          'Could not update the payment: $error',
+        ),
+      );
+    }
+  }
+
+  Future<void> archiveCustomer() async {
+    if (state is InstallmentPaymentLoading) return;
+
+    if (customer.id.isEmpty) {
+      emit(InstallmentPaymentError('Customer ID is missing.'));
+      return;
+    }
+
+    emit(InstallmentPaymentLoading());
+
+    try {
+      final archivedCustomer = customer.copyWith(
+        isArchived: true,
+        archivedAt: DateTime.now(),
+        archiveReason: 'manual',
+      );
+
+      await _saveCustomer(archivedCustomer);
+    } catch (error) {
+      emit(
+        InstallmentPaymentError(
+          'Could not archive customer: $error',
+        ),
+      );
     }
   }
 
@@ -372,7 +671,8 @@ class InstallmentPaymentCubit extends Cubit<InstallmentPaymentState> {
     if (customer.id.isEmpty) return;
 
     try {
-      final snapshot = await TaqseetFirestoreServices.getRecord(
+      final snapshot =
+      await TaqseetFirestoreServices.getRecord(
         documentId: customer.id,
       );
 
@@ -383,11 +683,19 @@ class InstallmentPaymentCubit extends Cubit<InstallmentPaymentState> {
         documentId: snapshot.id,
       );
 
-      customer = PaymentStatusHelper.updateCustomer(latestCustomer);
+      customer = PaymentStatusHelper.updateCustomer(
+        latestCustomer,
+      );
 
-      emit(InstallmentPaymentCustomerRefreshed(customer));
+      emit(
+        InstallmentPaymentCustomerRefreshed(customer),
+      );
     } catch (error) {
-      emit(InstallmentPaymentError('Could not refresh customer data: $error'));
+      emit(
+        InstallmentPaymentError(
+          'Could not refresh customer data: $error',
+        ),
+      );
     }
   }
 }

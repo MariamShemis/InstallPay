@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
@@ -36,6 +38,27 @@ class CustomerDetailsHeader extends StatelessWidget {
 
   String get _phoneNumber2 => customer.phoneNumber2.trim();
 
+  Future<void> _copyPhoneNumber(
+    BuildContext context,
+    String phoneNumber,
+  ) async {
+    await Clipboard.setData(ClipboardData(text: phoneNumber));
+
+    if (!context.mounted) return;
+
+    final l10n = AppLocalizations.of(context)!;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.phoneNumberCopied),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final appLocalizations = AppLocalizations.of(context)!;
@@ -45,6 +68,10 @@ class CustomerDetailsHeader extends StatelessWidget {
     final hasPhone2 = _phoneNumber2.isNotEmpty;
     final hasPhone = hasPhone1 || hasPhone2;
     final hasAddress = customer.address.trim().isNotEmpty;
+    final imageProvider = LocalImageService.getRecordImageProvider(
+      customer.toMap(),
+      remoteKey: 'imageUrl',
+    );
 
     return Container(
       width: double.infinity,
@@ -56,14 +83,17 @@ class CustomerDetailsHeader extends StatelessWidget {
           CircleAvatar(
             radius: 30.r,
             backgroundColor: primaryColor.withOpacity(0.15),
-            child: Text(
-              _initials,
-              style: TextStyle(
-                fontSize: 20.sp,
-                fontWeight: FontWeight.bold,
-                color: primaryColor,
-              ),
-            ),
+            backgroundImage: imageProvider,
+            child: imageProvider == null
+                ? Text(
+                    _initials,
+                    style: TextStyle(
+                      fontSize: 20.sp,
+                      fontWeight: FontWeight.bold,
+                      color: primaryColor,
+                    ),
+                  )
+                : null,
           ),
           SizedBox(width: 12.w),
           Expanded(
@@ -93,10 +123,10 @@ class CustomerDetailsHeader extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 if (hasPhone1)
-                                  Text(_phoneNumber1, style: _infoTextStyle()),
+                                  _buildCopyablePhone(context, _phoneNumber1),
                                 if (hasPhone2) ...[
                                   if (hasPhone1) SizedBox(height: 4.h),
-                                  Text(_phoneNumber2, style: _infoTextStyle()),
+                                  _buildCopyablePhone(context, _phoneNumber2),
                                 ],
                               ],
                             ),
@@ -270,6 +300,23 @@ class CustomerDetailsHeader extends StatelessWidget {
                 offset: const Offset(0, 2),
               ),
             ],
+    );
+  }
+
+  Widget _buildCopyablePhone(BuildContext context, String phoneNumber) {
+    return InkWell(
+      onTap: () => _copyPhoneNumber(context, phoneNumber),
+      borderRadius: BorderRadius.circular(4.r),
+      child: Text(
+        phoneNumber,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: _infoTextStyle().copyWith(
+          decoration: TextDecoration.underline,
+          decorationColor: _secondaryColor(),
+          decorationThickness: 1.2,
+        ),
+      ),
     );
   }
 }

@@ -1202,7 +1202,7 @@ abstract class AppLocalizations {
   /// No description provided for @selectGroup.
   ///
   /// In en, this message translates to:
-  /// **'Select Group'**
+  /// **'Please select a group.'**
   String get selectGroup;
 
   /// No description provided for @customerName.
@@ -2740,6 +2740,276 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No overdue customers'**
   String get noOverdueCustomers;
+
+  /// No description provided for @editCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Customer'**
+  String get editCustomer;
+
+  /// No description provided for @customerAddedSuccessfully.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer added successfully'**
+  String get customerAddedSuccessfully;
+
+  /// No description provided for @validInstallmentAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a valid installment amount.'**
+  String get validInstallmentAmount;
+
+  /// No description provided for @selectFirstInstallmentDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Please select the first installment date.'**
+  String get selectFirstInstallmentDate;
+
+  /// No description provided for @upToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to Date'**
+  String get upToDate;
+
+  /// No description provided for @personalWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal Wallet'**
+  String get personalWallet;
+
+  /// No description provided for @addWalletEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Wallet Entry'**
+  String get addWalletEntry;
+
+  /// No description provided for @editWalletEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Wallet Entry'**
+  String get editWalletEntry;
+
+  /// No description provided for @walletHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet History'**
+  String get walletHistory;
+
+  /// No description provided for @walletRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet Records: {count}'**
+  String walletRecords(Object count);
+
+  /// No description provided for @noWalletRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'No wallet records found'**
+  String get noWalletRecords;
+
+  /// No description provided for @deleteWalletEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Entry'**
+  String get deleteWalletEntry;
+
+  /// No description provided for @confirmDeleteWalletEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you want to delete this wallet entry?'**
+  String get confirmDeleteWalletEntry;
+
+  /// No description provided for @saveWalletEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Entry'**
+  String get saveWalletEntry;
+
+  /// No description provided for @walletError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save wallet entry'**
+  String get walletError;
+
+  /// No description provided for @wallet.
+  ///
+  /// In en, this message translates to:
+  /// **'wallet'**
+  String get wallet;
+
+  /// No description provided for @deleteAllRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete All Records'**
+  String get deleteAllRecords;
+
+  /// No description provided for @confirmDeleteAllRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you want to delete all records?'**
+  String get confirmDeleteAllRecords;
+
+  /// No description provided for @deleteAllRecordsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to delete all records.'**
+  String get deleteAllRecordsError;
+
+  /// No description provided for @phoneNumberCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number copied'**
+  String get phoneNumberCopied;
+
+  /// No description provided for @totalMainCapital.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Main Capital'**
+  String get totalMainCapital;
+
+  /// No description provided for @partnersCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Partners Count'**
+  String get partnersCount;
+
+  /// No description provided for @bulkInstallmentPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulk Installment Payment'**
+  String get bulkInstallmentPayment;
+
+  /// No description provided for @bulkPaymentInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Select customers and enter the payment amount'**
+  String get bulkPaymentInstructions;
+
+  /// No description provided for @bulkEligibleCustomers.
+  ///
+  /// In en, this message translates to:
+  /// **'Eligible Customers'**
+  String get bulkEligibleCustomers;
+
+  /// No description provided for @bulkNoDueInstallments.
+  ///
+  /// In en, this message translates to:
+  /// **'No installments are due during the selected period'**
+  String get bulkNoDueInstallments;
+
+  /// No description provided for @installmentDueDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Due Date'**
+  String get installmentDueDate;
+
+  /// No description provided for @paymentAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment Amount'**
+  String get paymentAmount;
+
+  /// No description provided for @maximumAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum Amount'**
+  String get maximumAmount;
+
+  /// No description provided for @selectedCustomersCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected Customers'**
+  String get selectedCustomersCount;
+
+  /// No description provided for @totalPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Payment'**
+  String get totalPayment;
+
+  /// No description provided for @confirmPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm Payment'**
+  String get confirmPayment;
+
+  /// No description provided for @bulkProcessingPayments.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing Payments'**
+  String get bulkProcessingPayments;
+
+  /// No description provided for @successfulOperations.
+  ///
+  /// In en, this message translates to:
+  /// **'Successful Payments'**
+  String get successfulOperations;
+
+  /// No description provided for @failedOperations.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed Payments'**
+  String get failedOperations;
+
+  /// No description provided for @bulkPaymentsCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment Process Completed'**
+  String get bulkPaymentsCompleted;
+
+  /// No description provided for @totalAmountPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Amount Paid'**
+  String get totalAmountPaid;
+
+  /// No description provided for @bulkFailedCustomers.
+  ///
+  /// In en, this message translates to:
+  /// **'Customers with Failed Payments'**
+  String get bulkFailedCustomers;
+
+  /// No description provided for @backToGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Group'**
+  String get backToGroup;
+
+  /// No description provided for @currentWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Week'**
+  String get currentWeek;
+
+  /// No description provided for @currentMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Month'**
+  String get currentMonth;
+
+  /// No description provided for @bulkPayDueCustomers.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay Due Installments'**
+  String get bulkPayDueCustomers;
+
+  /// No description provided for @bulkSelectAtLeastOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Please select at least one customer.'**
+  String get bulkSelectAtLeastOne;
+
+  /// No description provided for @bulkInvalidAmounts.
+  ///
+  /// In en, this message translates to:
+  /// **'One or more payment amounts are invalid.'**
+  String get bulkInvalidAmounts;
+
+  /// No description provided for @ofLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'of'**
+  String get ofLabel;
 
   /// No description provided for @edit.
   ///

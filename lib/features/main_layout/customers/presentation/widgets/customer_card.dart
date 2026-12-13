@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
@@ -77,9 +78,30 @@ class CustomerCard extends StatelessWidget {
         : customer.customerPhone.trim();
   }
 
-  String get _phoneNumber2 {
-    return customer.phoneNumber2.trim();
+  String get _phoneNumber2 => customer.phoneNumber2.trim();
+
+  bool get _hasUnpaidDownPayment {
+    return customer.downPayment > 0 && !customer.isDownPaymentPaid;
   }
+
+  String get _displayDueDate {
+    if (_hasUnpaidDownPayment) {
+      return customer.downPaymentPaidAtDate.isNotEmpty
+          ? customer.downPaymentPaidAtDate
+          : customer.contractDate;
+    }
+
+    return customer.nextDueDate;
+  }
+
+  double get _displayDueAmount {
+    if (_hasUnpaidDownPayment) {
+      return customer.downPayment;
+    }
+
+    return customer.installmentAmount;
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -138,6 +160,11 @@ class CustomerCard extends StatelessWidget {
 
     final isCompleted = customer.isCompleted;
 
+    final imageProvider = LocalImageService.getRecordImageProvider(
+      customer.toMap(),
+      remoteKey: 'imageUrl',
+    );
+
     return GestureDetector(
       onTap: onViewDetails,
       child: Container(
@@ -164,14 +191,17 @@ class CustomerCard extends StatelessWidget {
                 CircleAvatar(
                   radius: 20.r,
                   backgroundColor: avatarBg,
-                  child: Text(
+                  backgroundImage: imageProvider,
+                  child: imageProvider == null
+                      ? Text(
                     _initials,
                     style: TextStyle(
                       fontSize: 14.sp,
                       fontWeight: FontWeight.bold,
                       color: avatarTextColor,
                     ),
-                  ),
+                  )
+                      : null,
                 ),
                 SizedBox(width: 10.w),
                 Expanded(
@@ -275,8 +305,9 @@ class CustomerCard extends StatelessWidget {
               ],
             ),
             SizedBox(height: 12.h),
+
             Container(
-              padding: REdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: REdgeInsets.symmetric(horizontal: 10, vertical: 10),
               decoration: BoxDecoration(
                 color: innerCardBg,
                 borderRadius: BorderRadius.circular(10.r),
@@ -284,33 +315,101 @@ class CustomerCard extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    '${l10n.nextDueDate} :',
-                    style: TextStyle(
-                      fontSize: 11.sp,
-                      color: secondaryTextColor,
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      _hasUnpaidDownPayment
+                          ? (isArabic ? 'تاريخ المقدم' : 'Down Payment Date')
+                          : l10n.nextDueDate,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.sp,
+                        color: secondaryTextColor,
+                      ),
                     ),
                   ),
-                  Text(
-                    customer.nextDueDate.isEmpty ? '-' : customer.nextDueDate,
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      fontWeight: FontWeight.bold,
-                      color: isDark
-                          ? ColorManager.redErrorDark
-                          : ColorManager.red,
+                  SizedBox(width: 6.w),
+                  Flexible(
+                    flex: 3,
+                    child: Text(
+                      '${_displayDueAmount.toStringAsFixed(0)} $currency',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5.sp,
+                        color: accentGreenText,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 6.w),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      _displayDueDate.isEmpty ? '-' : _displayDueDate,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontSize: 11.5.sp,
+                        fontWeight: FontWeight.bold,
+                        color: isDark
+                            ? ColorManager.redErrorDark
+                            : ColorManager.red,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
+            // Container(
+            //   padding: REdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            //   decoration: BoxDecoration(
+            //     color: innerCardBg,
+            //     borderRadius: BorderRadius.circular(10.r),
+            //   ),
+            //   child: Row(
+            //     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            //     children: [
+            //       Text(
+            //         '${l10n.nextDueDate} :',
+            //         style: TextStyle(
+            //           fontSize: 11.sp,
+            //           color: secondaryTextColor,
+            //         ),
+            //       ),
+            //       Text(
+            //         customer.installmentAmount.toString(),
+            //         style: TextStyle(
+            //           fontSize: 12.sp,
+            //           color: accentGreenText,
+            //           fontWeight: FontWeight.bold
+            //         ),
+            //       ),
+            //       Text(
+            //         customer.nextDueDate.isEmpty
+            //             ? '-'
+            //             : customer.nextDueDate,
+            //         style: TextStyle(
+            //           fontSize: 12.sp,
+            //           fontWeight: FontWeight.bold,
+            //           color: isDark
+            //               ? ColorManager.redErrorDark
+            //               : ColorManager.red,
+            //         ),
+            //       ),
+            //     ],
+            //   ),
+            // ),
             SizedBox(height: 12.h),
             Row(
               children: [
                 _buildStatBox(
                   label: l10n.totalValue,
                   value:
-                      '${customer.sellingPrice.toStringAsFixed(0)} $currency',
+                  '${customer.sellingPrice.toStringAsFixed(0)} $currency',
                   bg: innerCardBg,
                   textColor: primaryTextColor,
                 ),
@@ -325,7 +424,7 @@ class CustomerCard extends StatelessWidget {
                 _buildStatBox(
                   label: l10n.debt,
                   value:
-                      '${customer.remainingValue.toStringAsFixed(0)} $currency',
+                  '${customer.remainingValue.toStringAsFixed(0)} $currency',
                   bg: innerCardBg,
                   textColor: primaryTextColor,
                 ),
@@ -337,7 +436,10 @@ class CustomerCard extends StatelessWidget {
               children: [
                 Text(
                   l10n.paymentProgress,
-                  style: TextStyle(fontSize: 11.sp, color: secondaryTextColor),
+                  style: TextStyle(
+                    fontSize: 11.sp,
+                    color: secondaryTextColor,
+                  ),
                 ),
                 Text(
                   '${(progress * 100).toStringAsFixed(1)}%',
@@ -362,7 +464,6 @@ class CustomerCard extends StatelessWidget {
               ),
             ),
             SizedBox(height: 16.h),
-
             if (isArchivedView) ...[
               if (isCompleted)
                 Container(

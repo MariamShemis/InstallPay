@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
 import 'package:smart_installment_management/core/routes/app_routes.dart';
+import 'package:smart_installment_management/core/utils/ui_utils.dart';
 import 'package:smart_installment_management/features/account_security/data/cubit/account_security_cubit.dart';
 import 'package:smart_installment_management/features/account_security/data/cubit/account_security_state.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
@@ -103,20 +104,25 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
             onPressed: isSubmitting
                 ? null
                 : () {
-                    if (passwordController.text.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(localization.this_field_is_required),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                      return;
-                    }
-                    cubit.deleteAccount(
-                      currentPassword: passwordController.text,
-                      context: context,
-                    );
-                  },
+              if (cubit.isEmailPasswordAccount &&
+                  passwordController.text.trim().isEmpty) {
+                UiUtils.showError(context, localization.this_field_is_required);
+                // ScaffoldMessenger.of(context).showSnackBar(
+                //   SnackBar(
+                //     content: Text(localization.this_field_is_required),
+                //     behavior: SnackBarBehavior.floating,
+                //   ),
+                // );
+                return;
+              }
+
+              cubit.deleteAccount(
+                currentPassword: cubit.isEmailPasswordAccount
+                    ? passwordController.text
+                    : null,
+                context: context,
+              );
+            },
             child: Text(
               localization.delete,
               style: TextStyle(

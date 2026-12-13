@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
 import 'package:smart_installment_management/core/routes/app_routes.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/core/theme/cubit/theme_cubit.dart';
 import 'package:smart_installment_management/core/utils/ui_utils.dart';
 import 'package:smart_installment_management/features/auth/data/model/user_model.dart';
@@ -28,6 +29,42 @@ class _ProfileTabState extends State<ProfileTab> {
   void initState() {
     super.initState();
     context.read<ProfileCubit>().listenProfile();
+  }
+
+  Widget _buildProfileImage(String? localImagePath, String? imageUrl) {
+    final imageProvider = LocalImageService.getImageProvider(localImagePath);
+
+    final double size = 69.r;
+
+    if (imageProvider == null) {
+      return _defaultProfileImage(size: size);
+    }
+
+    return ClipOval(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Image(
+          image: imageProvider,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            return _defaultProfileImage(size: size);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _defaultProfileImage({double size = 69}) {
+    return ClipOval(
+      child: Container(
+        width: size,
+        height: size,
+        color: ColorManager.navyDark,
+        alignment: Alignment.center,
+        child: Icon(Icons.person, color: ColorManager.white, size: 32.r),
+      ),
+    );
   }
 
   @override
@@ -70,7 +107,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   onPressed: () {
                     ProfileCubit.get(context).listenProfile();
                   },
-                  child: Text(appLocalizations.retry ?? 'Retry'),
+                  child: Text(appLocalizations.retry),
                 ),
               ],
             ),
@@ -78,11 +115,10 @@ class _ProfileTabState extends State<ProfileTab> {
         }
 
         UserModel? user;
+
         if (state is ProfileLoadedState) {
           user = state.user;
         }
-        final imageUrl = user?.image;
-        final hasProfileImage = imageUrl != null && imageUrl.trim().isNotEmpty;
 
         return SafeArea(
           child: SingleChildScrollView(
@@ -97,20 +133,19 @@ class _ProfileTabState extends State<ProfileTab> {
                         ? user!.jobTitle!
                         : user?.email ?? '',
                     phoneNumber: user?.phoneNumber ?? '',
-                    image: CircleAvatar(
-                      radius: 38.r,
-                      backgroundColor: ColorManager.navyDark,
-                      backgroundImage: hasProfileImage
-                          ? NetworkImage(imageUrl!)
-                          : null,
-                      child: hasProfileImage
-                          ? null
-                          : Icon(
-                              Icons.person,
-                              size: 35.sp,
-                              color: ColorManager.white,
-                            ),
+                    image: _buildProfileImage(
+                      user?.localImagePath,
+                      user?.image,
                     ),
+                    onTapWallet: () {
+                      Navigator.pushNamed(context, AppRoutes.calculateWallet);
+                    },
+                    onTapCash: () {
+                      Navigator.pushNamed(
+                        context,
+                        AppRoutes.cashToMonthlyParts,
+                      );
+                    },
                   ),
                   SizedBox(height: 24.h),
                   _buildSectionTitle(
@@ -271,6 +306,7 @@ class _ProfileTabState extends State<ProfileTab> {
   Widget _buildThemeSwitch(BuildContext context) {
     final themeCubit = context.watch<ThemeCubit>();
     final isDarkMode = themeCubit.state.themeMode == ThemeMode.dark;
+
     return Switch(
       value: isDarkMode,
       activeColor: Colors.white,

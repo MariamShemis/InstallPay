@@ -16,4 +16,6 @@ abstract class AppRoutes {
   static const String payInstallment = "/payInstallment";
   static const String appStartupAuthScreen = '/appStartupAuthScreen';
   static const String notifications = "/notifications";
+  static const String cashToMonthlyParts = "/cashToMonthlyParts";
+  static const String calculateWallet = "/calculateWallet";
 }

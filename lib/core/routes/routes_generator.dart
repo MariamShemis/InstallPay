@@ -4,12 +4,14 @@ import 'package:smart_installment_management/core/routes/app_routes.dart';
 import 'package:smart_installment_management/features/account_security/data/cubit/account_security_cubit.dart';
 import 'package:smart_installment_management/features/account_security/presentation/view/account_security_screen.dart';
 import 'package:smart_installment_management/features/add_customer/presentation/view/add_customer_screen.dart';
-import 'package:smart_installment_management/features/app_startup_auth_screen/app_lock_screen.dart';
+import 'package:smart_installment_management/features/app_startup_auth_screen/app_startup_auth_screen.dart';
 import 'package:smart_installment_management/features/auth/presentation/view/forget_password.dart';
 import 'package:smart_installment_management/features/auth/presentation/view/login_screen.dart';
 import 'package:smart_installment_management/features/auth/presentation/view/register_screen.dart';
 import 'package:smart_installment_management/features/backup_restore/data/cubit/backup_restore_cubit.dart';
 import 'package:smart_installment_management/features/backup_restore/presentation/view/backup_restore_screen.dart';
+import 'package:smart_installment_management/features/cash_to_monthly_parts/data/cubit/cash_to_monthly_parts_cubit.dart';
+import 'package:smart_installment_management/features/cash_to_monthly_parts/presentation/view/cash_to_monthly_parts.dart';
 import 'package:smart_installment_management/features/customer_details&pay/presentation/view/customer_details_screen.dart';
 import 'package:smart_installment_management/features/edit_profile/data/cubit/edit_profile_cubit.dart';
 import 'package:smart_installment_management/features/edit_profile/presentation/view/edit_profile_screen.dart';
@@ -22,9 +24,12 @@ import 'package:smart_installment_management/features/main_layout/groups/data/cu
 import 'package:smart_installment_management/features/main_layout/groups/data/model/group_model.dart';
 import 'package:smart_installment_management/features/main_layout/home/data/cubit/home_cubit.dart';
 import 'package:smart_installment_management/features/main_layout/main_layout.dart';
+import 'package:smart_installment_management/features/main_layout/partners/data/cubit/partner_cubit.dart';
 import 'package:smart_installment_management/features/main_layout/profile/data/cubit/profile_cubit.dart';
 import 'package:smart_installment_management/features/notifications/data/cubit/notifications_cubit.dart';
 import 'package:smart_installment_management/features/notifications/presentation/view/notifications_screen.dart';
+import 'package:smart_installment_management/features/personal_tracker/data/cubit/personal_tracker_cubit.dart';
+import 'package:smart_installment_management/features/personal_tracker/presentation/view/personal_tracker_screen.dart';
 import 'package:smart_installment_management/features/splash_screen/splash_screen.dart';
 import 'package:smart_installment_management/features/verify_email/data/cubit/verify_email_cubit.dart';
 import 'package:smart_installment_management/features/verify_email/presentation/view/verify_email_screen.dart';
@@ -56,9 +61,29 @@ abstract class RoutesGenerator {
                 BlocProvider(create: (_) => GroupsCubit()..loadGroups()),
                 BlocProvider(create: (context) => ProfileCubit()),
                 BlocProvider(create: (context) => HomeCubit()),
+                BlocProvider(create: (_) => PartnerCubit()..loadPartners()),
               ],
               child: MainLayout(),
             ),
+          );
+        }
+      case AppRoutes.payInstallment:
+        {
+          final customer = settings.arguments as CustomerModel;
+
+          return CupertinoPageRoute<CustomerModel?>(
+            builder: (context) => BlocProvider<InstallmentPaymentCubit>(
+              create: (context) => InstallmentPaymentCubit(customer),
+              child: InstallmentSchedulePayScreen(customer: customer),
+            ),
+          );
+        }
+      case AppRoutes.customerDetails:
+        {
+          final customer = settings.arguments as CustomerModel;
+
+          return CupertinoPageRoute<bool>(
+            builder: (context) => CustomerDetailsScreen(customer: customer),
           );
         }
       case AppRoutes.addNewCustomer:
@@ -89,25 +114,6 @@ abstract class RoutesGenerator {
             ),
           );
         }
-      case AppRoutes.payInstallment:
-        {
-          final customer = settings.arguments as CustomerModel;
-          return CupertinoPageRoute(
-            builder: (context) => BlocProvider(
-              create: (context) => InstallmentPaymentCubit(customer),
-              child: InstallmentSchedulePayScreen(customer: customer),
-            ),
-          );
-        }
-      case AppRoutes.customerDetails:
-        {
-          final customer = settings.arguments as CustomerModel;
-
-          return CupertinoPageRoute(
-            builder: (context) => CustomerDetailsScreen(customer: customer),
-          );
-        }
-
       case AppRoutes.verifyEmail:
         {
           final arguments = settings.arguments;
@@ -133,9 +139,33 @@ abstract class RoutesGenerator {
             ),
           );
         }
+      // case AppRoutes.appStartupAuthScreen:
+      //   {
+      //     return CupertinoPageRoute(builder: (_) => const AppLockScreen());
+      //   }
       case AppRoutes.appStartupAuthScreen:
         {
-          return CupertinoPageRoute(builder: (_) => const AppLockScreen());
+          return CupertinoPageRoute(
+            builder: (_) => const AppStartupAuthScreen(),
+          );
+        }
+      case AppRoutes.cashToMonthlyParts:
+        {
+          return CupertinoPageRoute(
+            builder: (_) => BlocProvider(
+              create: (_) => CashToMonthlyPartsCubit(),
+              child: const CashToMonthlyParts(),
+            ),
+          );
+        }
+      case AppRoutes.calculateWallet:
+        {
+          return CupertinoPageRoute(
+            builder: (_) => BlocProvider(
+              create: (_) => PersonalTrackerCubit()..loadRecords(),
+              child: const PersonalTrackerScreen(),
+            ),
+          );
         }
       case AppRoutes.backUp:
         {

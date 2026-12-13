@@ -5,22 +5,23 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/utils/helper/saturday_calendar_localizations.dart';
+import 'package:smart_installment_management/core/utils/ui_utils.dart';
 import 'package:smart_installment_management/core/widgets/person_image_picker.dart';
 import 'package:smart_installment_management/features/main_layout/tracker/data/cubit/expense/tracker_expense_cubit.dart';
 import 'package:smart_installment_management/features/main_layout/tracker/data/model/income_expense_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
-class AddTransactionBottomSheet extends StatefulWidget {
+class AddTransactionScreen extends StatefulWidget {
   final IncomeExpenseModel? record;
 
-  const AddTransactionBottomSheet({super.key, this.record});
+  const AddTransactionScreen({super.key, this.record});
 
   @override
-  State<AddTransactionBottomSheet> createState() =>
-      _AddTransactionBottomSheetState();
+  State<AddTransactionScreen> createState() => _AddTransactionScreenState();
 }
 
-class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
+class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final _nameController = TextEditingController();
@@ -77,6 +78,7 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
 
   Future<void> _pickDate(bool isIncome) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
     final primaryColor = isDark
         ? ColorManager.darkAccentGreen
         : ColorManager.primaryColor;
@@ -86,29 +88,36 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
     final picked = await showDatePicker(
       context: context,
       initialDate: selectedDate ?? DateTime.now(),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
+      firstDate: DateTime(1980),
+      lastDate: DateTime(2100),
       locale: Localizations.localeOf(context),
       builder: (context, child) {
         final theme = Theme.of(context);
-        return Theme(
-          data: theme.copyWith(
-            colorScheme: theme.colorScheme.copyWith(
-              primary: primaryColor,
-              onPrimary: ColorManager.white,
-            ),
-            datePickerTheme: DatePickerThemeData(
-              backgroundColor: isDark
-                  ? ColorManager.darkSurface
-                  : ColorManager.white,
-              headerBackgroundColor: primaryColor,
-              headerForegroundColor: ColorManager.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24.r),
+
+        return Localizations.override(
+          context: context,
+          delegates: const [
+            SaturdayMaterialLocalizationsDelegate(),
+          ],
+          child: Theme(
+            data: theme.copyWith(
+              colorScheme: theme.colorScheme.copyWith(
+                primary: primaryColor,
+                onPrimary: ColorManager.white,
+              ),
+              datePickerTheme: DatePickerThemeData(
+                backgroundColor: isDark
+                    ? ColorManager.darkSurface
+                    : ColorManager.white,
+                headerBackgroundColor: primaryColor,
+                headerForegroundColor: ColorManager.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24.r),
+                ),
               ),
             ),
+            child: child!,
           ),
-          child: child!,
         );
       },
     );
@@ -128,6 +137,7 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
     if (value == null || value.trim().isEmpty) return null;
 
     final amount = double.tryParse(value.trim());
+
     if (amount == null || amount <= 0) {
       return AppLocalizations.of(context)!.enterValidAmount;
     }
@@ -155,6 +165,7 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
     });
   }
 
+
   Future<void> _submitData() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -164,13 +175,13 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
     final expense = double.tryParse(_expenseController.text.trim()) ?? 0;
 
     if (income <= 0 && expense <= 0) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.enterIncomeOrExpense)));
+      UiUtils.showError(context, l10n.enterIncomeOrExpense);
       return;
     }
 
     setState(() => _isSaving = true);
+
+    UiUtils.showLoading(context);
 
     try {
       final record = IncomeExpenseModel(
@@ -183,32 +194,38 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
             ? null
             : _reasonController.text.trim(),
         incomeAmount: income,
-        //incomeDate: income > 0 ? _incomeDate : null,
         incomeDate: income > 0 ? _incomeDate ?? DateTime.now() : null,
-
         expenseDate: expense > 0 ? _expenseDate ?? DateTime.now() : null,
         expenseAmount: expense,
-        //expenseDate: expense > 0 ? _expenseDate : null,
         imageUrl: widget.record?.imageUrl,
       );
 
       final cubit = context.read<TrackerExpenseCubit>();
 
       if (_isEditing) {
-        await cubit.updateRecord(record: record, image: _selectedImage);
+        await cubit.updateRecord(
+          record: record,
+          image: _selectedImage,
+        );
       } else {
-        await cubit.addRecord(record: record, image: _selectedImage);
+        await cubit.addRecord(
+          record: record,
+          image: _selectedImage,
+        );
       }
 
       if (!mounted) return;
+
+      UiUtils.hideLoading(context);
       Navigator.pop(context);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
 
+      UiUtils.hideLoading(context);
+
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.saveTransactionError)));
+
+      UiUtils.showError(context, l10n.saveTransactionError);
     }
   }
 
@@ -220,79 +237,63 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
     final primaryColor = isDark
         ? ColorManager.darkAccentGreen
         : ColorManager.primaryColor;
+
     final incomeColor = isDark
         ? ColorManager.darkAccentGreen1
         : ColorManager.green;
-    final expenseColor = isDark ? ColorManager.redErrorDark : ColorManager.red;
-    final sheetColor = isDark ? ColorManager.darkSurface : ColorManager.white;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Container(
-        padding: REdgeInsets.fromLTRB(20, 12, 20, 16),
-        decoration: BoxDecoration(
-          color: sheetColor,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28.r)),
-          border: Border.all(
-            color: isDark
-                ? ColorManager.darkSurfaceVariant
-                : ColorManager.blueLightTint,
-            width: 1.w,
+    final expenseColor = isDark ? ColorManager.redErrorDark : ColorManager.red;
+
+    final pageColor = isDark ? ColorManager.darkSurface : ColorManager.white;
+
+    return Scaffold(
+      backgroundColor: pageColor,
+      appBar: AppBar(
+        backgroundColor: pageColor,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          onPressed: () => Navigator.pop(context),
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: isDark ? Colors.white : ColorManager.black,
           ),
         ),
+        title: Text(
+          _isEditing ? l10n.editTransaction : l10n.addIncomeExpenseEntry,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontSize: 18.sp,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+      body: SafeArea(
         child: SingleChildScrollView(
+          padding: REdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Form(
             key: _formKey,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(
-                  child: Container(
-                    width: 42.w,
-                    height: 5.h,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? ColorManager.darkSurfaceVariant
-                          : ColorManager.greyLight,
-                      borderRadius: BorderRadius.circular(20.r),
-                    ),
-                  ),
-                ),
-                SizedBox(height: 18.h),
-                Row(
-                  children: [
-                    Container(
-                      width: 44.w,
-                      height: 44.w,
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? ColorManager.darkGreenOpacity30
-                            : ColorManager.greenOpacity10,
-                        borderRadius: BorderRadius.circular(13.r),
-                      ),
-                      child: Icon(
-                        Icons.swap_vert_circle_outlined,
-                        color: primaryColor,
-                        size: 23.r,
-                      ),
-                    ),
-                    SizedBox(width: 11.w),
-                    Expanded(
-                      child: Text(
-                        _isEditing
-                            ? l10n.editTransaction
-                            : l10n.addIncomeExpenseEntry,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              fontSize: 18.sp,
-                              fontWeight: FontWeight.bold,
-                            ),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 20.h),
+                // Center(
+                //   child: Container(
+                //     width: 64.w,
+                //     height: 64.w,
+                //     decoration: BoxDecoration(
+                //       color: isDark
+                //           ? ColorManager.darkGreenOpacity30
+                //           : ColorManager.greenOpacity10,
+                //       borderRadius: BorderRadius.circular(18.r),
+                //     ),
+                //     child: Icon(
+                //       Icons.swap_vert_circle_outlined,
+                //       color: primaryColor,
+                //       size: 34.r,
+                //     ),
+                //   ),
+                // ),
+                // SizedBox(height: 20.h),
+
                 Center(
                   child: PersonImagePicker(
                     imageUrl: widget.record?.imageUrl,
@@ -301,7 +302,8 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
                     },
                   ),
                 ),
-                SizedBox(height: 18.h),
+                SizedBox(height: 22.h),
+
                 TrackerAddTextFormField(
                   controller: _nameController,
                   labelText: l10n.personName,
@@ -313,21 +315,24 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
                     return null;
                   },
                 ),
-                SizedBox(height: 12.h),
+                SizedBox(height: 14.h),
+
                 TrackerAddTextFormField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
                   labelText: l10n.phoneNumber,
                   prefixIcon: const Icon(Icons.phone_outlined),
                 ),
-                SizedBox(height: 12.h),
+                SizedBox(height: 14.h),
+
                 TrackerAddTextFormField(
                   controller: _reasonController,
                   labelText: l10n.transactionReason,
                   prefixIcon: const Icon(Icons.notes_outlined),
                   multiLine: true,
                 ),
-                SizedBox(height: 16.h),
+                SizedBox(height: 20.h),
+
                 _AmountDateSection(
                   controller: _incomeController,
                   label: l10n.incomeAmount,
@@ -337,10 +342,15 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
                   dateLabel: l10n.incomeDate,
                   validator: _validateAmount,
                   onDateTap: () => _pickDate(true),
-                  onClearDate: () => setState(() => _incomeDate = null),
-                  onAmountChanged: (value) => _onAmountChanged(value, true),
+                  onClearDate: () {
+                    setState(() => _incomeDate = null);
+                  },
+                  onAmountChanged: (value) {
+                    _onAmountChanged(value, true);
+                  },
                 ),
-                SizedBox(height: 13.h),
+                SizedBox(height: 18.h),
+
                 _AmountDateSection(
                   controller: _expenseController,
                   label: l10n.expenseAmount,
@@ -350,15 +360,26 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
                   dateLabel: l10n.expenseDate,
                   validator: _validateAmount,
                   onDateTap: () => _pickDate(false),
-                  onClearDate: () => setState(() => _expenseDate = null),
-                  onAmountChanged: (value) => _onAmountChanged(value, false),
+                  onClearDate: () {
+                    setState(() => _expenseDate = null);
+                  },
+                  onAmountChanged: (value) {
+                    _onAmountChanged(value, false);
+                  },
                 ),
-                SizedBox(height: 22.h),
+                SizedBox(height: 28.h),
+
                 SizedBox(
                   width: double.infinity,
-                  height: 52.h,
                   child: ElevatedButton.icon(
                     onPressed: _isSaving ? null : _submitData,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: ColorManager.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                    ),
                     icon: _isSaving
                         ? SizedBox(
                             width: 18.r,
@@ -369,10 +390,16 @@ class _AddTransactionBottomSheetState extends State<AddTransactionBottomSheet> {
                             ),
                           )
                         : const Icon(Icons.check_rounded),
-                    label: Text(_isSaving ? l10n.saving : l10n.saveTransaction),
+                    label: Text(
+                      _isSaving ? l10n.saving : l10n.saveTransaction,
+                      style: TextStyle(
+                        fontSize: 15.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ),
-                SizedBox(height: 5.h),
+                SizedBox(height: 30.h,)
               ],
             ),
           ),
@@ -426,7 +453,7 @@ class TrackerAddTextFormField extends StatelessWidget {
       validator: validator,
       onChanged: onChanged,
       maxLines: multiLine ? 5 : 1,
-      minLines: multiLine ? 1 : 1,
+      minLines: 1,
       onTap: onTap,
       readOnly: readOnly,
       style: theme.textTheme.bodyLarge?.copyWith(fontSize: 14.sp),
@@ -473,6 +500,7 @@ class _AmountDateSection extends StatelessWidget {
     final dateBackground = isDark
         ? ColorManager.darkSurfaceVariant
         : ColorManager.blueSoftBackground;
+
     final dateBorder = isDark
         ? ColorManager.whiteOpacity20
         : ColorManager.blueLightTint;

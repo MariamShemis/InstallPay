@@ -8,6 +8,7 @@ class GroupModel {
   final String collectorPhone;
   final String address;
   final String? imageUrl;
+  final String? localImagePath;
 
   final int clientsCount;
   final int dueCount;
@@ -19,12 +20,10 @@ class GroupModel {
   final double collectedValue;
   final double remainingValue;
 
-  // Current month's statistics.
   final String currentMonthKey;
   final double monthTarget;
   final double monthCollection;
 
-  // Historical monthly statistics, keyed by yyyy-MM.
   final Map<String, dynamic> monthlyStats;
 
   const GroupModel({
@@ -34,6 +33,7 @@ class GroupModel {
     required this.collectorPhone,
     this.address = '',
     this.imageUrl,
+    this.localImagePath,
     this.clientsCount = 0,
     this.dueCount = 0,
     this.dueTodayCount = 0,
@@ -77,6 +77,7 @@ class GroupModel {
       'collectorPhone': collectorPhone,
       'address': address,
       'imageUrl': imageUrl,
+      'localImagePath': localImagePath,
       'clientsCount': clientsCount,
       'dueCount': dueCount,
       'dueTodayCount': dueTodayCount,
@@ -94,6 +95,7 @@ class GroupModel {
 
   factory GroupModel.fromMap(Map<String, dynamic> map, {required String id}) {
     final rawMonthlyStats = map['monthlyStats'];
+
     final Map<String, dynamic> parsedMonthlyStats = rawMonthlyStats is Map
         ? Map<String, dynamic>.from(rawMonthlyStats)
         : <String, dynamic>{};
@@ -105,6 +107,7 @@ class GroupModel {
       collectorPhone: map['collectorPhone'] as String? ?? '',
       address: map['address'] as String? ?? '',
       imageUrl: map['imageUrl'] as String?,
+      localImagePath: map['localImagePath'] as String?,
       clientsCount: (map['clientsCount'] as num?)?.toInt() ?? 0,
       dueCount: (map['dueCount'] as num?)?.toInt() ?? 0,
       dueTodayCount: (map['dueTodayCount'] as num?)?.toInt() ?? 0,
@@ -127,6 +130,8 @@ class GroupModel {
     String? collectorPhone,
     String? address,
     String? imageUrl,
+    String? localImagePath,
+    bool clearImage = false,
     int? clientsCount,
     int? dueCount,
     int? dueTodayCount,
@@ -146,7 +151,8 @@ class GroupModel {
       collectorName: collectorName ?? this.collectorName,
       collectorPhone: collectorPhone ?? this.collectorPhone,
       address: address ?? this.address,
-      imageUrl: imageUrl ?? this.imageUrl,
+      imageUrl: clearImage ? null : imageUrl ?? this.imageUrl,
+      localImagePath: clearImage ? null : localImagePath ?? this.localImagePath,
       clientsCount: clientsCount ?? this.clientsCount,
       dueCount: dueCount ?? this.dueCount,
       dueTodayCount: dueTodayCount ?? this.dueTodayCount,

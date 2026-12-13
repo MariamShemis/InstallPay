@@ -416,7 +416,7 @@ class FinancialSummarySection extends StatelessWidget {
     final outMoneyValue = outMoney.abs();
     final balanceValue = balance.abs();
 
-    final total = cashValue + outMoneyValue + balanceValue;
+    final total = cashValue + outMoneyValue;
 
     final cashPercentage = total == 0 ? 0.0 : (cashValue / total) * 100;
     final outMoneyPercentage = total == 0 ? 0.0 : (outMoneyValue / total) * 100;
@@ -424,7 +424,7 @@ class FinancialSummarySection extends StatelessWidget {
 
     const cashColor = Color(0xFF34D399);
     const outMoneyColor = Color(0xFFFBBF24);
-    const balanceColor = Color(0xFF60A5FA);
+    //const balanceColor = Color(0xFF60A5FA);
 
     int getFlex(double percentage) {
       return percentage == 0 ? 1 : (percentage * 10).round();
@@ -436,7 +436,7 @@ class FinancialSummarySection extends StatelessWidget {
       required Color color,
     }) {
       return Expanded(
-        child: Column(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -450,21 +450,19 @@ class FinancialSummarySection extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: 4.w),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(
-                      fontSize: 10.sp,
-                      color: Colors.white.withOpacity(0.8),
-                      fontWeight: FontWeight.w500,
-                    ),
+                Text(
+                  "${title}: ",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
+                    fontSize: 14.sp,
+                    color: Colors.white.withOpacity(0.8),
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ],
             ),
-            SizedBox(height: 4.h),
+            SizedBox(width: 4.h),
             Text(
               '${percentage.toStringAsFixed(1)}%',
               style: textTheme.titleSmall?.copyWith(
@@ -577,10 +575,10 @@ class FinancialSummarySection extends StatelessWidget {
                       flex: getFlex(outMoneyPercentage),
                       child: Container(color: outMoneyColor),
                     ),
-                    Expanded(
-                      flex: getFlex(balancePercentage),
-                      child: Container(color: balanceColor),
-                    ),
+                    // Expanded(
+                    //   flex: getFlex(balancePercentage),
+                    //   child: Container(color: balanceColor),
+                    // ),
                   ],
                 ],
               ),
@@ -601,11 +599,11 @@ class FinancialSummarySection extends StatelessWidget {
                 percentage: outMoneyPercentage,
                 color: outMoneyColor,
               ),
-              buildLegend(
-                title: l10n.payOut,
-                percentage: balancePercentage,
-                color: balanceColor,
-              ),
+              // buildLegend(
+              //   title: l10n.payOut,
+              //   percentage: balancePercentage,
+              //   color: balanceColor,
+              // ),
             ],
           ),
         ],

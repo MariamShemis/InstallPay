@@ -27,18 +27,43 @@ class CustomerDetailsScreen extends StatefulWidget {
 }
 
 class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
+  late CustomerModel _customer;
+
   bool _isDeleting = false;
+  bool _hasChanges = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _customer = widget.customer;
+  }
 
   Future<void> _editCustomer() async {
     final result = await Navigator.pushNamed(
       context,
       AppRoutes.addNewCustomer,
-      arguments: widget.customer,
+      arguments: _customer,
     );
 
     if (!mounted || result == null) return;
 
+    _hasChanges = true;
     Navigator.pop(context, true);
+  }
+
+  Future<void> _openPaymentScreen() async {
+    final updatedCustomer = await Navigator.pushNamed<CustomerModel?>(
+      context,
+      AppRoutes.payInstallment,
+      arguments: _customer,
+    );
+
+    if (!mounted || updatedCustomer == null) return;
+
+    setState(() {
+      _customer = updatedCustomer;
+      _hasChanges = true;
+    });
   }
 
   Future<void> _confirmDeleteCustomer() async {
@@ -52,14 +77,17 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
       barrierDismissible: false,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor:
-          isDark ? ColorManager.darkSurface : ColorManager.white,
+          backgroundColor: isDark
+              ? ColorManager.darkSurface
+              : ColorManager.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20.r),
           ),
           icon: Icon(
             Icons.delete_forever_rounded,
-            color: isDark ? ColorManager.redErrorDark : ColorManager.red,
+            color: isDark
+                ? ColorManager.redErrorDark
+                : ColorManager.red,
             size: 42.sp,
           ),
           title: Text(
@@ -68,12 +96,14 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             style: TextStyle(
               fontSize: 18.sp,
               fontWeight: FontWeight.bold,
-              color: isDark ? ColorManager.white : ColorManager.black,
+              color: isDark
+                  ? ColorManager.white
+                  : ColorManager.black,
             ),
           ),
           content: Text(
             l10n.deleteCustomerConfirmation(
-              widget.customer.customerName,
+              _customer.customerName,
             ),
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -87,18 +117,23 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           actionsAlignment: MainAxisAlignment.end,
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () =>
+                  Navigator.pop(dialogContext, false),
               child: Text(l10n.cancel),
             ),
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
+              onPressed: () =>
+                  Navigator.pop(dialogContext, true),
               style: TextButton.styleFrom(
-                foregroundColor:
-                isDark ? ColorManager.redErrorDark : ColorManager.red,
+                foregroundColor: isDark
+                    ? ColorManager.redErrorDark
+                    : ColorManager.red,
               ),
               child: Text(
                 l10n.delete,
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
@@ -108,8 +143,11 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    if (widget.customer.id.isEmpty) {
-      UiUtils.showError(context, l10n.deleteCustomerFailed);
+    if (_customer.id.isEmpty) {
+      UiUtils.showError(
+        context,
+        l10n.deleteCustomerFailed,
+      );
       return;
     }
 
@@ -118,19 +156,26 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
 
     try {
       await TaqseetFirestoreServices.deleteRecord(
-        documentId: widget.customer.id,
+        documentId: _customer.id,
       );
 
       if (!mounted) return;
 
       UiUtils.hideLoading(context);
-      UiUtils.showSuccess(context, l10n.deleteCustomerSuccess);
+      UiUtils.showSuccess(
+        context,
+        l10n.deleteCustomerSuccess,
+      );
+
       Navigator.pop(context, true);
     } catch (_) {
       if (!mounted) return;
 
       UiUtils.hideLoading(context);
-      UiUtils.showError(context, l10n.deleteCustomerFailed);
+      UiUtils.showError(
+        context,
+        l10n.deleteCustomerFailed,
+      );
     } finally {
       if (mounted) {
         setState(() => _isDeleting = false);
@@ -141,7 +186,8 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark;
 
     final primaryColor = isDark
         ? ColorManager.darkAccentGreen
@@ -152,10 +198,14 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            Navigator.pop(context, _hasChanges);
+          },
           icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: isDark ? Colors.white : ColorManager.black,
+            color: isDark
+                ? Colors.white
+                : ColorManager.black,
           ),
         ),
         title: Text(
@@ -163,7 +213,9 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           style: TextStyle(
             fontSize: 18.sp,
             fontWeight: FontWeight.bold,
-            color: isDark ? Colors.white : ColorManager.black,
+            color: isDark
+                ? Colors.white
+                : ColorManager.black,
           ),
         ),
         actions: [
@@ -179,7 +231,8 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           ),
           IconButton(
             tooltip: l10n.deleteCustomerTitle,
-            onPressed: _isDeleting ? null : _confirmDeleteCustomer,
+            onPressed:
+            _isDeleting ? null : _confirmDeleteCustomer,
             icon: _isDeleting
                 ? SizedBox(
               width: 20.w,
@@ -199,13 +252,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         ],
       ),
       bottomNavigationBar: CustomerPayButton(
-        onPressed: () {
-          Navigator.pushNamed(
-            context,
-            AppRoutes.payInstallment,
-            arguments: widget.customer,
-          );
-        },
+        onPressed: _openPaymentScreen,
         primaryColor: primaryColor,
         isDark: isDark,
       ),
@@ -215,19 +262,19 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           child: Column(
             children: [
               CustomerDetailsHeader(
-                customer: widget.customer,
+                customer: _customer,
                 primaryColor: primaryColor,
                 isDark: isDark,
               ),
               SizedBox(height: 12.h),
               CustomerContractSection(
-                customer: widget.customer,
+                customer: _customer,
                 primaryColor: primaryColor,
                 isDark: isDark,
               ),
               SizedBox(height: 12.h),
               CustomerPaymentProgress(
-                customer: widget.customer,
+                customer: _customer,
                 primaryColor: primaryColor,
                 isDark: isDark,
               ),

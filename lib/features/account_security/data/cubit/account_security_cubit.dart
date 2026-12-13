@@ -77,13 +77,13 @@ class AccountSecurityCubit extends Cubit<AccountSecurityState> {
   }
 
   Future<void> deleteAccount({
-    required String currentPassword,
+    String? currentPassword,
     required BuildContext context,
   }) async {
     emit(AccountSecurityLoading(deleteAccountAction));
 
     try {
-      await FirebaseAuthServices.deleteEmailPasswordAccount(
+      await FirebaseAuthServices.deleteAccount(
         currentPassword: currentPassword,
       );
 
@@ -93,7 +93,8 @@ class AccountSecurityCubit extends Cubit<AccountSecurityState> {
     } catch (_) {
       emit(
         AccountSecurityError(
-          AppLocalizations.of(context)!.something_went_wrong_Please_try_again,
+          AppLocalizations.of(context)!
+              .something_went_wrong_Please_try_again,
         ),
       );
     }
@@ -113,10 +114,10 @@ class AccountSecurityCubit extends Cubit<AccountSecurityState> {
   }
 
   Future<void> toggleBiometric(
-    bool enable, {
-    String? currentPassword,
-    required BuildContext context,
-  }) async {
+      bool enable, {
+        String? currentPassword,
+        required BuildContext context,
+      }) async {
     final l10n = AppLocalizations.of(context)!;
 
     try {
@@ -137,13 +138,12 @@ class AccountSecurityCubit extends Cubit<AccountSecurityState> {
         return;
       }
 
-      if (!FirebaseAuthServices.isEmailPasswordAccount) {
-        emit(AccountSecurityError(l10n.something_went_wrong_Please_try_again));
-        return;
-      }
-
-      if (currentPassword == null || currentPassword.trim().isEmpty) {
-        emit(AccountSecurityError(l10n.this_field_is_required));
+      if (!isEmailPasswordAccount) {
+        emit(
+          AccountSecurityError(
+            l10n.something_went_wrong_Please_try_again,
+          ),
+        );
         return;
       }
 
@@ -154,34 +154,52 @@ class AccountSecurityCubit extends Cubit<AccountSecurityState> {
         return;
       }
 
-      await FirebaseAuthServices.reauthenticateWithPassword(currentPassword);
-
       final available = await BiometricAuthService.isBiometricAvailable();
 
       if (!available) {
-        emit(AccountSecurityError(l10n.something_went_wrong_Please_try_again));
+        emit(
+          AccountSecurityError(
+            l10n.something_went_wrong_Please_try_again,
+          ),
+        );
         return;
       }
 
       final authenticated = await BiometricAuthService.authenticate();
 
       if (!authenticated) {
-        emit(AccountSecurityError(l10n.something_went_wrong_Please_try_again));
+        emit(
+          AccountSecurityError(
+            l10n.something_went_wrong_Please_try_again,
+          ),
+        );
+        return;
+      }
+
+      final savedEmail = await SecureStorageService.getEmail();
+      final savedPassword = await SecureStorageService.getPassword();
+      final savedUserId = await SecureStorageService.getUserId();
+
+      if (savedEmail == null ||
+          savedEmail.isEmpty ||
+          savedPassword == null ||
+          savedPassword.isEmpty ||
+          savedUserId != user.uid) {
+        emit(
+          AccountSecurityError(
+            l10n.something_went_wrong_Please_try_again,
+          ),
+        );
         return;
       }
 
       await SecureStorageService.saveEmailLogin(
         email: email,
-        password: currentPassword,
+        password: savedPassword,
         userId: user.uid,
       );
 
-      try {
-        await FirebaseAuthServices.setBiometricEnabled(true);
-      } catch (_) {
-        await SecureStorageService.clearLoginCredentials();
-        rethrow;
-      }
+      await FirebaseAuthServices.setBiometricEnabled(true);
 
       emit(BiometricStatusChanged(true));
     } on FirebaseAuthException catch (e) {
@@ -190,6 +208,86 @@ class AccountSecurityCubit extends Cubit<AccountSecurityState> {
       emit(AccountSecurityError(_getBiometricErrorMessage(error, context)));
     }
   }
+
+
+  // Future<void> toggleBiometric(
+  //   bool enable, {
+  //   String? currentPassword,
+  //   required BuildContext context,
+  // }) async {
+  //   final l10n = AppLocalizations.of(context)!;
+  //
+  //   try {
+  //     emit(AccountSecurityLoading(biometricAction));
+  //
+  //     final user = currentUser;
+  //
+  //     if (user == null) {
+  //       emit(AccountSecurityError(l10n.no_account_found_with_this_email));
+  //       return;
+  //     }
+  //
+  //     if (!enable) {
+  //       await FirebaseAuthServices.setBiometricEnabled(false);
+  //       await SecureStorageService.clearLoginCredentials();
+  //
+  //       emit(BiometricStatusChanged(false));
+  //       return;
+  //     }
+  //
+  //     if (!FirebaseAuthServices.isEmailPasswordAccount) {
+  //       emit(AccountSecurityError(l10n.something_went_wrong_Please_try_again));
+  //       return;
+  //     }
+  //
+  //     if (currentPassword == null || currentPassword.trim().isEmpty) {
+  //       emit(AccountSecurityError(l10n.this_field_is_required));
+  //       return;
+  //     }
+  //
+  //     final email = user.email;
+  //
+  //     if (email == null || email.isEmpty) {
+  //       emit(AccountSecurityError(l10n.no_account_found_with_this_email));
+  //       return;
+  //     }
+  //
+  //     await FirebaseAuthServices.reauthenticateWithPassword(currentPassword);
+  //
+  //     final available = await BiometricAuthService.isBiometricAvailable();
+  //
+  //     if (!available) {
+  //       emit(AccountSecurityError(l10n.something_went_wrong_Please_try_again));
+  //       return;
+  //     }
+  //
+  //     final authenticated = await BiometricAuthService.authenticate();
+  //
+  //     if (!authenticated) {
+  //       emit(AccountSecurityError(l10n.something_went_wrong_Please_try_again));
+  //       return;
+  //     }
+  //
+  //     await SecureStorageService.saveEmailLogin(
+  //       email: email,
+  //       password: currentPassword,
+  //       userId: user.uid,
+  //     );
+  //
+  //     try {
+  //       await FirebaseAuthServices.setBiometricEnabled(true);
+  //     } catch (_) {
+  //       await SecureStorageService.clearLoginCredentials();
+  //       rethrow;
+  //     }
+  //
+  //     emit(BiometricStatusChanged(true));
+  //   } on FirebaseAuthException catch (e) {
+  //     emit(AccountSecurityError(_getBiometricErrorMessage(e, context)));
+  //   } catch (error) {
+  //     emit(AccountSecurityError(_getBiometricErrorMessage(error, context)));
+  //   }
+  // }
 
   String _getBiometricErrorMessage(Object error, BuildContext context) {
     final l10n = AppLocalizations.of(context)!;

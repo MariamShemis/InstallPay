@@ -27,6 +27,16 @@ class ArchiveCustomersPage extends StatefulWidget {
 class _ArchiveCustomersPageState extends State<ArchiveCustomersPage> {
   bool _isRestoring = false;
   @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.customersCubit.loadAllCustomers();
+      }
+    });
+  }
+  @override
   void dispose() {
     if (widget.ownsCubit) {
       widget.customersCubit.close();
@@ -196,12 +206,19 @@ class _ArchiveCustomersPageState extends State<ArchiveCustomersPage> {
                         customer: customer,
                         currency: currency,
                         isArchivedView: true,
-                        onViewDetails: () {
-                          Navigator.pushNamed(
+                        onViewDetails: () async {
+                          final changed = await Navigator.pushNamed<bool>(
                             context,
                             AppRoutes.customerDetails,
                             arguments: customer,
                           );
+
+                          if (!mounted) return;
+
+                          if (changed == true) {
+                            await widget.customersCubit.refreshFromLocal();
+                            await widget.customersCubit.loadAllCustomers();
+                          }
                         },
                         onRestore: () {
                           _restoreCustomer(context, customer);

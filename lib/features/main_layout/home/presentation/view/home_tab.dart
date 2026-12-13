@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/core/services/session_services.dart';
 import 'package:smart_installment_management/features/main_layout/customers/presentation/widgets/calculator_dialog.dart';
 import 'package:smart_installment_management/features/main_layout/home/data/cubit/home_cubit.dart';
@@ -37,11 +38,13 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       setState(() {
         _isPrivacyHidden = true;
       });
+
       SessionServices.setPrivacyHidden(true);
     }
   }
@@ -54,20 +57,20 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     await SessionServices.setPrivacyHidden(_isPrivacyHidden);
   }
 
-  Widget _buildProfileImage(String? imageUrl) {
-    final url = imageUrl?.trim() ?? '';
+  Widget _buildProfileImage(String? localImagePath, String? imageUrl) {
+    final imageProvider = LocalImageService.getImageProvider(localImagePath);
 
-    if (url.isNotEmpty) {
-      return Image.network(
-        url,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) {
-          return _defaultProfileImage();
-        },
-      );
+    if (imageProvider == null) {
+      return _defaultProfileImage();
     }
 
-    return _defaultProfileImage();
+    return Image(
+      image: imageProvider,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) {
+        return _defaultProfileImage();
+      },
+    );
   }
 
   Widget _defaultProfileImage() {
@@ -120,7 +123,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
           }
 
           final name = state.user.name.trim();
-          final imageUrl = state.user.image;
+
           return SingleChildScrollView(
             child: Padding(
               padding: REdgeInsets.symmetric(vertical: 8, horizontal: 16),
@@ -129,7 +132,10 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                 children: [
                   HomeTitle(
                     name: name,
-                    image: _buildProfileImage(imageUrl),
+                    image: _buildProfileImage(
+                      state.user.localImagePath,
+                      state.user.image,
+                    ),
                     isPrivacyHidden: _isPrivacyHidden,
                     onTogglePrivacy: _togglePrivacy,
                     onCalculatorTap: () {

@@ -117,16 +117,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                             SizedBox(height: 16.h),
                             CustomAuthTextFormField(
-                              controller: _phoneController,
-                              labelText: appLocalizations.phoneNumber,
-                              hintText: appLocalizations.enterYourPhoneNumber,
-                              prefixIcon: const Icon(Icons.phone_outlined),
-                              keyboardType: TextInputType.phone,
-                              validator: (value) =>
-                                  AppValidators.validatePhone(value, context),
-                            ),
-                            SizedBox(height: 16.h),
-                            CustomAuthTextFormField(
                               controller: _emailController,
                               labelText: appLocalizations.email,
                               hintText: appLocalizations.enterYourEmail,
@@ -134,6 +124,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               keyboardType: TextInputType.emailAddress,
                               validator: (value) =>
                                   AppValidators.validateEmail(value, context),
+                            ),
+                            SizedBox(height: 16.h),
+                            CustomAuthTextFormField(
+                              controller: _phoneController,
+                              labelText: appLocalizations.phoneNumber,
+                              hintText: appLocalizations.enterYourPhoneNumber,
+                              prefixIcon: const Icon(Icons.phone_outlined),
+                              keyboardType: TextInputType.phone,
+                              validator: (value) =>
+                                  AppValidators.validatePhone(value, context),
                             ),
                             SizedBox(height: 16.h),
                             CustomAuthTextFormField(

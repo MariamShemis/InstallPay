@@ -8,6 +8,8 @@ class PaymentStatusHelper {
   static const String overdue = 'overdue';
   static const String zero = 'zero';
 
+  static const double _tolerance = 0.001;
+
   static DateTime? parseDate(String value) {
     final text = value.trim();
 
@@ -57,12 +59,11 @@ class PaymentStatusHelper {
       };
 
       final monthText = words[1].toLowerCase();
+      final monthKey = monthText.length >= 3
+          ? monthText.substring(0, 3)
+          : monthText;
 
-      final month =
-          months[monthText.substring(
-            0,
-            monthText.length >= 3 ? 3 : monthText.length,
-          )];
+      final month = months[monthKey];
 
       if (day != null && month != null && year != null) {
         final date = DateTime(year, month, day);
@@ -77,12 +78,13 @@ class PaymentStatusHelper {
   }
 
   static String installmentStatus(InstallmentModel installment) {
-    if (installment.amount <= 0.001 && installment.paidAmount <= 0.001) {
+    if (installment.amount <= _tolerance &&
+        installment.paidAmount <= _tolerance) {
       return zero;
     }
 
-    if (installment.isPaid ||
-        (installment.amount > 0 && installment.remainingAmount <= 0.001)) {
+    if (installment.amount > _tolerance &&
+        installment.remainingAmount <= _tolerance) {
       return paid;
     }
 
@@ -103,16 +105,19 @@ class PaymentStatusHelper {
     return unpaid;
   }
 
+
   static CustomerModel updateCustomer(CustomerModel customer) {
     final updatedSchedule = <InstallmentModel>[];
 
+    // Update every installment status first.
     for (final installment in customer.schedule) {
       final isZeroAmount =
-          installment.amount <= 0.001 && installment.paidAmount <= 0.001;
+          installment.amount <= _tolerance &&
+              installment.paidAmount <= _tolerance;
 
       final isFullyPaid =
           !isZeroAmount &&
-          (installment.isPaid || installment.remainingAmount <= 0.001);
+              installment.remainingAmount <= _tolerance;
 
       updatedSchedule.add(
         installment.copyWith(
@@ -126,55 +131,90 @@ class PaymentStatusHelper {
       );
     }
 
-    final updatedCustomer = customer.copyWith(schedule: updatedSchedule);
+    // Recalculate paid installments amount.
+    double installmentsPaid = 0;
 
-    if (updatedCustomer.remainingValue <= 0.001) {
-      return updatedCustomer.copyWith(status: paid, nextDueDate: '');
+    for (final installment in updatedSchedule) {
+      installmentsPaid += installment.paidAmount;
+    }
+
+    final updatedCustomer = customer.copyWith(
+      schedule: updatedSchedule,
+      paidValue: double.parse(installmentsPaid.toStringAsFixed(2)),
+    );
+
+    // Customer is fully paid.
+    if (updatedCustomer.remainingValue <= _tolerance) {
+      return updatedCustomer.copyWith(
+        status: paid,
+        nextDueDate: '',
+        isArchived: true,
+        archivedAt: updatedCustomer.archivedAt ?? DateTime.now(),
+        archiveReason: updatedCustomer.isManuallyArchived
+            ? 'manual'
+            : 'completed',
+      );
     }
 
     final outstandingDates = <String>[];
 
-    if (updatedCustomer.downPayment > 0 && !updatedCustomer.isDownPaymentPaid) {
+    // Add unpaid down payment.
+    if (updatedCustomer.downPayment > _tolerance &&
+        !updatedCustomer.isDownPaymentPaid) {
       outstandingDates.add(updatedCustomer.contractDate);
     }
 
+    // Add installments that still have an unpaid balance.
     for (final installment in updatedSchedule) {
-      if (!installment.isPaid &&
-          installment.amount > 0.001 &&
-          installment.remainingAmount > 0.001) {
+      if (installment.amount > _tolerance &&
+          installment.remainingAmount > _tolerance) {
         outstandingDates.add(installment.dueDate);
       }
     }
 
-    outstandingDates.removeWhere((date) => parseDate(date) == null);
+    // Ignore invalid dates.
+    outstandingDates.removeWhere(
+          (date) => parseDate(date) == null,
+    );
 
+    // Sort from the earliest date to the latest.
     outstandingDates.sort((first, second) {
       return parseDate(first)!.compareTo(parseDate(second)!);
     });
 
     if (outstandingDates.isEmpty) {
-      return updatedCustomer.copyWith(status: unpaid, nextDueDate: '');
+      return updatedCustomer.copyWith(
+        status: unpaid,
+        nextDueDate: '',
+      );
     }
 
-    final nextDueDate = outstandingDates.first;
+    final today = DateTime.now();
+    final normalizedToday = DateTime(
+      today.year,
+      today.month,
+      today.day,
+    );
+
     var customerStatus = unpaid;
 
-    for (final date in outstandingDates) {
-      final dateStatus = statusForDate(date);
+    // Any overdue unpaid payment makes the customer overdue.
+    for (final dateText in outstandingDates) {
+      final date = parseDate(dateText)!;
 
-      if (dateStatus == overdue) {
+      if (date.isBefore(normalizedToday)) {
         customerStatus = overdue;
         break;
       }
 
-      if (dateStatus == due) {
+      if (date.isAtSameMomentAs(normalizedToday)) {
         customerStatus = due;
       }
     }
 
     return updatedCustomer.copyWith(
       status: customerStatus,
-      nextDueDate: nextDueDate,
+      nextDueDate: outstandingDates.first,
     );
   }
 }

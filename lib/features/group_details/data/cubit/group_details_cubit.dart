@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:smart_installment_management/core/firebase/taqseet_firestore_services.dart';
@@ -15,6 +16,7 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
   GroupModel? get group => _group;
 
   List<CustomerModel> get customers => List.unmodifiable(_customers);
+  static const String otherGroupDocumentId = 'system_other_group';
 
   double get totalValue {
     double total = 0;
@@ -59,6 +61,101 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
     return count;
   }
 
+  // Normalize Arabic and English names before comparison.
+  String _normalizeCustomerName(String value) {
+    return value
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
+        .replaceAll(RegExp(r'[أإآٱ]'), 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  int _letterOrder(int rune) {
+    const arabicOrder = <int, int>{
+      0x0627: 1, // ا
+      0x0628: 2, // ب
+      0x062A: 3, // ت
+      0x062B: 4, // ث
+      0x062C: 5, // ج
+      0x062D: 6, // ح
+      0x062E: 7, // خ
+      0x062F: 8, // د
+      0x0630: 9, // ذ
+      0x0631: 10, // ر
+      0x0632: 11, // ز
+      0x0633: 12, // س
+      0x0634: 13, // ش
+      0x0635: 14, // ص
+      0x0636: 15, // ض
+      0x0637: 16, // ط
+      0x0638: 17, // ظ
+      0x0639: 18, // ع
+      0x063A: 19, // غ
+      0x0641: 20, // ف
+      0x0642: 21, // ق
+      0x0643: 22, // ك
+      0x0644: 23, // ل
+      0x0645: 24, // م
+      0x0646: 25, // ن
+      0x0647: 26, // ه
+      0x0648: 27, // و
+      0x064A: 28, // ي
+    };
+
+    // Numbers first.
+    if (rune >= 0x0030 && rune <= 0x0039) {
+      return rune - 0x0030;
+    }
+
+    // Arabic letters after numbers.
+    if (arabicOrder.containsKey(rune)) {
+      return 100 + arabicOrder[rune]!;
+    }
+
+    // English letters after Arabic letters.
+    if (rune >= 0x0061 && rune <= 0x007A) {
+      return 200 + rune - 0x0061;
+    }
+
+    // Other characters.
+    return 1000 + rune;
+  }
+
+  int _compareCustomerNames(CustomerModel first, CustomerModel second) {
+    final firstName = _normalizeCustomerName(first.customerName);
+    final secondName = _normalizeCustomerName(second.customerName);
+
+    final firstRunes = firstName.runes.toList();
+    final secondRunes = secondName.runes.toList();
+
+    final minLength = firstRunes.length < secondRunes.length
+        ? firstRunes.length
+        : secondRunes.length;
+
+    for (int i = 0; i < minLength; i++) {
+      final firstOrder = _letterOrder(firstRunes[i]);
+      final secondOrder = _letterOrder(secondRunes[i]);
+
+      if (firstOrder != secondOrder) {
+        return firstOrder.compareTo(secondOrder);
+      }
+    }
+
+    final lengthComparison = firstRunes.length.compareTo(secondRunes.length);
+
+    if (lengthComparison != 0) {
+      return lengthComparison;
+    }
+
+    return first.id.compareTo(second.id);
+  }
+
+  void _sortCustomers() {
+    _customers.sort(_compareCustomerNames);
+  }
+
   String _getMonthKey(DateTime date) {
     return DateFormat('yyyy-MM').format(date);
   }
@@ -87,15 +184,12 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
     double collection = 0;
 
     for (final customer in _customers) {
-      // Target: down payment is counted in the contract month,
-      // whether it has been paid or not.
       final contractDate = _parseDate(customer.contractDate);
 
       if (contractDate != null && _getMonthKey(contractDate) == monthKey) {
         target += customer.downPayment;
       }
 
-      // Collection: count the actual down payment received this month.
       final downPaymentDate = _parseDate(customer.downPaymentPaidAtDate);
 
       if (customer.isDownPaymentPaid &&
@@ -105,56 +199,55 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
       }
 
       for (final installment in customer.schedule) {
-        // Target: installments due this month, regardless of payment status.
         final dueDate = _parseDate(installment.dueDate);
 
         if (dueDate != null && _getMonthKey(dueDate) == monthKey) {
           target += installment.amount;
         }
 
-        // Collection: count money received this month, regardless of
-        // the installment's original due month.
         final paymentDate = _parseDate(installment.paidAtDate);
 
-        if (paymentDate != null &&
-            _getMonthKey(paymentDate) == monthKey) {
+        if (paymentDate != null && _getMonthKey(paymentDate) == monthKey) {
           collection += installment.paidAmount;
         }
       }
     }
 
-    return {
-      'target': target,
-      'collection': collection,
-    };
+    return {'target': target, 'collection': collection};
   }
-
 
   Future<void> loadDetails(String groupId) async {
     emit(GroupDetailsLoading());
 
     try {
-      final groupsSnapshot = await TaqseetFirestoreServices.recordsStream(
+      final savedGroupRecords = await TaqseetFirestoreServices.getLocalRecords(
         type: 'group',
-      ).first;
+      );
 
       final savedGroups = <GroupModel>[];
 
-      for (final document in groupsSnapshot.docs) {
-        savedGroups.add(GroupModel.fromMap(document.data(), id: document.id));
+      for (final record in savedGroupRecords) {
+        final documentId = record['id']?.toString() ?? '';
+
+        if (documentId.isEmpty || documentId == otherGroupDocumentId) {
+          continue;
+        }
+
+        savedGroups.add(GroupModel.fromMap(record, id: documentId));
       }
 
-      final customersSnapshot = await TaqseetFirestoreServices.recordsStream(
+      final customerRecords = await TaqseetFirestoreServices.getLocalRecords(
         type: 'customer',
-      ).first;
+      );
 
       final allCustomers = <CustomerModel>[];
 
-      for (final document in customersSnapshot.docs) {
-        final customer = CustomerModel.fromMap(
-          document.data(),
-          documentId: document.id,
-        );
+      for (final record in customerRecords) {
+        final documentId = record['id']?.toString() ?? '';
+
+        if (documentId.isEmpty) continue;
+
+        final customer = CustomerModel.fromMap(record, documentId: documentId);
 
         allCustomers.add(PaymentStatusHelper.updateCustomer(customer));
       }
@@ -178,7 +271,6 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
       _customers = [];
 
       if (groupId == '__other__') {
-        // Other is virtual: it has no group document in Firestore.
         for (final customer in allCustomers) {
           if (!belongsToSavedGroup(customer)) {
             _customers.add(customer);
@@ -223,21 +315,20 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
           remainingValue: remainingValue,
         );
       } else {
-        final groupDocument = await TaqseetFirestoreServices.getRecord(
-          documentId: groupId,
-        );
+        GroupModel? selectedGroup;
 
-        if (!groupDocument.exists || groupDocument.data() == null) {
-          throw Exception('Group not found.');
+        for (final savedGroup in savedGroups) {
+          if (savedGroup.id == groupId) {
+            selectedGroup = savedGroup;
+            break;
+          }
         }
 
-        final groupData = groupDocument.data()!;
-
-        if (groupData['type'] != 'group') {
-          throw Exception('The selected record is not a group.');
+        if (selectedGroup == null) {
+          throw Exception('Group not found in local storage.');
         }
 
-        _group = GroupModel.fromMap(groupData, id: groupDocument.id);
+        _group = selectedGroup;
 
         for (final customer in allCustomers) {
           final belongsToThisGroup =
@@ -254,6 +345,11 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
         await _saveGroupStatistics();
       }
 
+      // Sort customers alphabetically in Arabic and English.
+      _sortCustomers();
+
+      if (isClosed) return;
+
       emit(
         GroupDetailsLoaded(
           group: _group!,
@@ -261,6 +357,7 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
         ),
       );
     } catch (error) {
+      if (isClosed) return;
       emit(GroupDetailsError(error.toString()));
     }
   }
@@ -272,8 +369,13 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
     required String address,
   }) async {
     final currentGroup = _group;
-    if (currentGroup == null) return false;
-    if (_group?.id == '__other__') return false;
+
+    if (currentGroup == null ||
+        currentGroup.id == '__other__' ||
+        currentGroup.groupTitle.trim().isEmpty ||
+        groupTitle.trim().isEmpty) {
+      return false;
+    }
 
     emit(GroupDetailsSaving());
 
@@ -309,20 +411,23 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
 
       return true;
     } catch (error) {
-      emit(GroupDetailsError(error.toString()));
+      if (!isClosed) {
+        emit(GroupDetailsError(error.toString()));
+      }
       return false;
     }
   }
 
   Future<bool> deleteGroup() async {
     final currentGroup = _group;
-    if (currentGroup == null) return false;
-    if (_group?.id == '__other__') return false;
+
+    if (currentGroup == null || currentGroup.id == '__other__') {
+      return false;
+    }
 
     emit(GroupDetailsDeleting());
 
     try {
-      // Keep the customers' records, but unlink them from this group.
       for (final customer in _customers) {
         final updatedCustomer = customer.copyWith(
           groupId: '',
@@ -336,14 +441,19 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
         );
       }
 
-      await TaqseetFirestoreServices.deleteRecord(documentId: currentGroup.id);
+      await TaqseetFirestoreServices.deleteRecord(
+        documentId: currentGroup.id,
+        type: 'group',
+      );
 
       _group = null;
       _customers = [];
 
       return true;
     } catch (error) {
-      emit(GroupDetailsError(error.toString()));
+      if (!isClosed) {
+        emit(GroupDetailsError(error.toString()));
+      }
       return false;
     }
   }
@@ -351,7 +461,12 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
   Future<void> _saveGroupStatistics() async {
     final currentGroup = _group;
 
-    if (currentGroup == null || currentGroup.id == '__other__') {
+    if (currentGroup == null ||
+        currentGroup.id == '__other__' ||
+        currentGroup.groupTitle.trim().isEmpty) {
+      debugPrint(
+        'Skipped statistics save for incomplete group: ${currentGroup?.id}',
+      );
       return;
     }
 
@@ -385,6 +500,7 @@ class GroupDetailsCubit extends Cubit<GroupDetailsState> {
       monthCollection: collection,
       monthlyStats: updatedMonthlyStats,
     );
+
     await TaqseetFirestoreServices.saveRecord(
       type: 'group',
       documentId: currentGroup.id,

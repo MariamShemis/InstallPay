@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
 
 class InstallmentPayHeader extends StatelessWidget {
@@ -31,6 +31,10 @@ class InstallmentPayHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final imageProvider = LocalImageService.getRecordImageProvider(
+      customer.toMap(),
+      remoteKey: 'imageUrl',
+    );
     return Container(
       width: double.infinity,
       padding: REdgeInsets.all(14),
@@ -40,14 +44,17 @@ class InstallmentPayHeader extends StatelessWidget {
           CircleAvatar(
             radius: 26.r,
             backgroundColor: primaryColor.withOpacity(0.15),
-            child: Text(
-              _initials,
-              style: TextStyle(
-                fontSize: 18.sp,
-                fontWeight: FontWeight.bold,
-                color: primaryColor,
-              ),
-            ),
+            backgroundImage: imageProvider,
+            child: imageProvider == null
+                ? Text(
+                    _initials,
+                    style: TextStyle(
+                      fontSize: 18.sp,
+                      fontWeight: FontWeight.bold,
+                      color: primaryColor,
+                    ),
+                  )
+                : null,
           ),
           SizedBox(width: 12.w),
           Expanded(

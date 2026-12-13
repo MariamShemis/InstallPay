@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/features/main_layout/groups/data/model/group_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
@@ -28,6 +30,27 @@ class GroupDetailsSummary extends StatelessWidget {
 
   String _money(double value) {
     return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.00$'), '');
+  }
+
+  Future<void> _copyPhoneNumber(
+    BuildContext context,
+    String phoneNumber,
+  ) async {
+    await Clipboard.setData(ClipboardData(text: phoneNumber));
+
+    if (!context.mounted) return;
+
+    final l10n = AppLocalizations.of(context)!;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(l10n.phoneNumberCopied),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   @override
@@ -59,6 +82,10 @@ class GroupDetailsSummary extends StatelessWidget {
     final initialChar = group.collectorName.isNotEmpty
         ? group.collectorName.trim()[0].toUpperCase()
         : 'U';
+    final imageProvider = LocalImageService.getRecordImageProvider(
+      group.toMap(),
+      remoteKey: 'imageUrl',
+    );
     final groupStatus = group.status(context).trim().toLowerCase();
     String statusLabel;
 
@@ -75,18 +102,21 @@ class GroupDetailsSummary extends StatelessWidget {
       default:
         statusLabel = l10n.unpaid;
     }
-    final statusColor = groupStatus == 'paid'
-        ? (isDark ? ColorManager.darkAccentGreen1 : ColorManager.green)
-        : groupStatus == 'overdue'
-        ? (isDark ? ColorManager.redErrorDark : ColorManager.red)
-        : groupStatus == 'due'
-        ? ColorManager.warningOrange
-        : groupStatus == 'unpaid'
-        ? (isDark
-              ? ColorManager.unPaidDarkColor
-              : ColorManager.unPaidLightColor)
-        : ColorManager.red;
-
+    final statusColor = switch (groupStatus) {
+      'paid' => isDark
+          ? ColorManager.darkAccentGreen1
+          : ColorManager.green,
+      'overdue' => isDark
+          ? ColorManager.redErrorDark
+          : ColorManager.red,
+      'due' => ColorManager.warningOrange,
+      'unpaid' => isDark
+          ? ColorManager.unPaidDarkColor
+          : ColorManager.unPaidLightColor,
+      _ => isDark
+          ? ColorManager.unPaidDarkColor
+          : ColorManager.unPaidLightColor,
+    };
     final statusBackground = statusColor.withOpacity(0.12);
 
     return Column(
@@ -151,13 +181,16 @@ class GroupDetailsSummary extends StatelessWidget {
                       backgroundColor: theme.colorScheme.primary.withOpacity(
                         0.15,
                       ),
-                      child: Text(
-                        initialChar,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      backgroundImage: imageProvider,
+                      child: imageProvider == null
+                          ? Text(
+                              initialChar,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            )
+                          : null,
                     ),
                     SizedBox(width: 10.w),
                     Expanded(
@@ -176,17 +209,30 @@ class GroupDetailsSummary extends StatelessWidget {
                             ),
                           ),
                           SizedBox(height: 2.h),
-                          Text(
-                            group.collectorPhone.isNotEmpty
-                                ? group.collectorPhone
-                                : "",
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: isDark
-                                  ? ColorManager.darkSlateText
-                                  : ColorManager.greyText,
-                              fontSize: 11.sp,
+                          if (group.collectorPhone.trim().isNotEmpty)
+                            InkWell(
+                              onTap: () => _copyPhoneNumber(
+                                context,
+                                group.collectorPhone.trim(),
+                              ),
+                              borderRadius: BorderRadius.circular(4.r),
+                              child: Text(
+                                group.collectorPhone,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: isDark
+                                      ? ColorManager.darkSlateText
+                                      : ColorManager.greyText,
+                                  fontSize: 11.sp,
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: isDark
+                                      ? ColorManager.darkSlateText
+                                      : ColorManager.greyText,
+                                  decorationThickness: 1.2,
+                                ),
+                              ),
                             ),
-                          ),
                           SizedBox(height: 3.h),
                           if (group.address.isNotEmpty) ...[
                             Row(

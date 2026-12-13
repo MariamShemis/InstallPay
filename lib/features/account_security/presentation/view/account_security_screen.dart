@@ -8,7 +8,6 @@ import 'package:smart_installment_management/core/utils/ui_utils.dart';
 import 'package:smart_installment_management/features/account_security/data/cubit/account_security_cubit.dart';
 import 'package:smart_installment_management/features/account_security/data/cubit/account_security_state.dart';
 import 'package:smart_installment_management/features/account_security/presentation/widgets/account_info_card.dart';
-import 'package:smart_installment_management/features/account_security/presentation/widgets/biometric_password_dialog.dart';
 import 'package:smart_installment_management/features/account_security/presentation/widgets/change_password_bottom_sheet.dart';
 import 'package:smart_installment_management/features/account_security/presentation/widgets/delete_account_dialog.dart';
 import 'package:smart_installment_management/features/account_security/presentation/widgets/security_switch_tile.dart';
@@ -45,26 +44,45 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
     });
   }
 
+  // Future<void> _toggleBiometric(bool enable) async {
+  //   if (isLoadingBiometric) return;
+  //   String? password;
+  //   if (enable) {
+  //     password = await showDialog<String>(
+  //       context: context,
+  //       barrierDismissible: false,
+  //       builder: (_) => const BiometricPasswordDialog(),
+  //     );
+  //     if (!mounted || password == null || password.isEmpty) {
+  //       return;
+  //     }
+  //   }
+  //   setState(() {
+  //     isLoadingBiometric = true;
+  //   });
+  //   try {
+  //     await context.read<AccountSecurityCubit>().toggleBiometric(
+  //       enable,
+  //       currentPassword: password,
+  //       context: context,
+  //     );
+  //   } finally {
+  //     if (mounted) {
+  //       setState(() {
+  //         isLoadingBiometric = false;
+  //       });
+  //     }
+  //   }
+  // }
   Future<void> _toggleBiometric(bool enable) async {
     if (isLoadingBiometric) return;
-    String? password;
-    if (enable) {
-      password = await showDialog<String>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => const BiometricPasswordDialog(),
-      );
-      if (!mounted || password == null || password.isEmpty) {
-        return;
-      }
-    }
+
     setState(() {
       isLoadingBiometric = true;
     });
     try {
       await context.read<AccountSecurityCubit>().toggleBiometric(
         enable,
-        currentPassword: password,
         context: context,
       );
     } finally {

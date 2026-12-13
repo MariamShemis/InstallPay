@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/features/main_layout/groups/data/model/group_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
@@ -73,6 +74,11 @@ class GroupCard extends StatelessWidget {
         ? const Color(0xFF15966D)
         : const Color(0xFF006C4D);
 
+    final imageProvider = LocalImageService.getRecordImageProvider(
+      group.toMap(),
+      remoteKey: 'imageUrl',
+    );
+
     final groupStatus = group.status(context).trim().toLowerCase();
 
     String statusLabel;
@@ -89,19 +95,23 @@ class GroupCard extends StatelessWidget {
         break;
       default:
         statusLabel = l10n.unpaid;
-    }
 
-    final statusColor = groupStatus == 'paid'
-        ? (isDark ? ColorManager.darkAccentGreen1 : ColorManager.green)
-        : groupStatus == 'overdue'
-        ? (isDark ? ColorManager.redErrorDark : ColorManager.red)
-        : groupStatus == 'due'
-        ? ColorManager.warningOrange
-        : groupStatus == 'unpaid'
-        ? (isDark
-              ? ColorManager.unPaidDarkColor
-              : ColorManager.unPaidLightColor)
-        : ColorManager.red;
+    }
+    final statusColor = switch (groupStatus) {
+      'paid' => isDark
+          ? ColorManager.darkAccentGreen1
+          : ColorManager.green,
+      'overdue' => isDark
+          ? ColorManager.redErrorDark
+          : ColorManager.red,
+      'due' => ColorManager.warningOrange,
+      'unpaid' => isDark
+          ? ColorManager.unPaidDarkColor
+          : ColorManager.unPaidLightColor,
+      _ => isDark
+          ? ColorManager.unPaidDarkColor
+          : ColorManager.unPaidLightColor,
+    };
 
     final statusBackground = statusColor.withOpacity(0.12);
 
@@ -166,7 +176,6 @@ class GroupCard extends StatelessWidget {
               ],
             ),
             SizedBox(height: 10.h),
-
             Container(
               padding: REdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -178,13 +187,8 @@ class GroupCard extends StatelessWidget {
                   CircleAvatar(
                     radius: 20.r,
                     backgroundColor: avatarBg,
-                    backgroundImage:
-                        group.imageUrl != null &&
-                            group.imageUrl!.trim().isNotEmpty
-                        ? NetworkImage(group.imageUrl!)
-                        : null,
-                    child:
-                        group.imageUrl == null || group.imageUrl!.trim().isEmpty
+                    backgroundImage: imageProvider,
+                    child: imageProvider == null
                         ? Text(
                             _initials,
                             style: TextStyle(
@@ -309,18 +313,20 @@ class GroupCard extends StatelessWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  '${_money(group.monthCollection)} $currency  -',
-                                  style: TextStyle(
-                                    fontSize: 13.sp,
-                                    fontWeight: FontWeight.bold,
-                                    color: accentGreenText,
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '${_money(group.monthCollection)} $currency  -',
+                                    style: TextStyle(
+                                      fontSize: 13.sp,
+                                      fontWeight: FontWeight.bold,
+                                      color: accentGreenText,
+                                    ),
                                   ),
                                 ),
                               ),
-                              SizedBox(width: 7.h),
+                              SizedBox(width: 7.w),
                               FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(

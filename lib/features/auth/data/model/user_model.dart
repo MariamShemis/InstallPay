@@ -12,6 +12,7 @@ class UserModel {
   final String? birthday;
   final String? gender;
   final String? image;
+  final String? localImagePath;
   final bool biometricEnabled;
 
   const UserModel({
@@ -24,6 +25,7 @@ class UserModel {
     this.birthday,
     this.gender,
     this.image,
+    this.localImagePath,
     this.biometricEnabled = false,
   });
 
@@ -33,11 +35,14 @@ class UserModel {
       'name': name,
       'phoneNumber': phoneNumber,
       'email': email,
-      'createdAt': createdAt == null ? null : Timestamp.fromDate(createdAt!),
+      'createdAt': createdAt == null
+          ? null
+          : Timestamp.fromDate(createdAt!),
       'jobTitle': jobTitle,
       'birthday': birthday,
       'gender': gender,
       'image': image,
+      'localImagePath': localImagePath,
       'biometricEnabled': biometricEnabled,
     };
   }
@@ -62,6 +67,7 @@ class UserModel {
       birthday: map['birthday'],
       gender: map['gender'],
       image: map['image'],
+      localImagePath: map['localImagePath'],
       biometricEnabled: map['biometricEnabled'] == true,
     );
   }
@@ -76,6 +82,7 @@ class UserModel {
     String? birthday,
     String? gender,
     String? image,
+    String? localImagePath,
     bool? biometricEnabled,
   }) {
     return UserModel(
@@ -88,6 +95,7 @@ class UserModel {
       birthday: birthday ?? this.birthday,
       gender: gender ?? this.gender,
       image: image ?? this.image,
+      localImagePath: localImagePath ?? this.localImagePath,
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,
     );
   }

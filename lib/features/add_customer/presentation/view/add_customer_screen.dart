@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/firebase/taqseet_firestore_services.dart';
+import 'package:smart_installment_management/core/utils/helper/saturday_calendar_localizations.dart';
 import 'package:smart_installment_management/core/utils/ui_utils.dart';
 import 'package:smart_installment_management/features/add_customer/data/cubit/add_customer_cubit.dart';
 import 'package:smart_installment_management/features/add_customer/data/cubit/add_customer_state.dart';
@@ -25,6 +25,7 @@ class AddCustomerScreen extends StatefulWidget {
 class _AddCustomerScreenState extends State<AddCustomerScreen> {
   static const String _otherGroupId = '__other__';
   static const String _otherGroupName = 'Other';
+
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   String _selectedGroupId = _otherGroupId;
@@ -78,8 +79,12 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
 
       _contractDateController.text = customer.contractDate;
       _contractNameController.text = customer.contractName;
-      _purchasePriceController.text = customer.purchasePrice.toString();
-      _installmentAmountController.text = customer.installmentAmount.toString();
+      _purchasePriceController.text = customer.purchasePrice > 0
+          ? customer.purchasePrice.toString()
+          : '';
+      _installmentAmountController.text = customer.installmentAmount > 0
+          ? customer.installmentAmount.toString()
+          : '';
       _firstInstallmentDateController.text = customer.firstInstallmentDate;
       _descriptionController.text = customer.description;
       _advancePaymentController.text = customer.downPayment.toString();
@@ -147,6 +152,8 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
   }
 
   Future<void> _saveCustomer() async {
+    final l10n = AppLocalizations.of(context)!;
+
     UiUtils.showLoading(context);
 
     await _addCustomerCubit.addCustomer(
@@ -161,7 +168,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
     final state = _addCustomerCubit.state;
 
     if (state is AddCustomerSuccess) {
-      UiUtils.showToast('Customer added successfully');
+      UiUtils.showToast(l10n.customerAddedSuccessfully);
 
       Navigator.of(context).pop(state.customer);
     } else if (state is AddCustomerFailure) {
@@ -213,26 +220,29 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
   }
 
   void _showConfirmDialog() {
+    final l10n = AppLocalizations.of(context)!;
+
     final debt = double.tryParse(_debtAmountController.text.trim()) ?? 0;
 
     final installmentAmount =
         double.tryParse(_installmentAmountController.text.trim()) ?? 0;
 
     if (debt > 0 && installmentAmount <= 0) {
-      UiUtils.showError(context, 'Please enter a valid installment amount.');
+      UiUtils.showError(context, '${l10n.validInstallmentAmount} ');
       return;
     }
 
     if (debt > 0 && _firstInstallmentDateController.text.trim().isEmpty) {
-      UiUtils.showError(context, 'Please select the first installment date.');
+      UiUtils.showError(context, l10n.selectFirstInstallmentDate);
       return;
     }
+
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
     if (_selectedGroupId.trim().isEmpty) {
-      UiUtils.showError(context, 'Please select a group.');
+      UiUtils.showError(context, l10n.selectGroup);
       return;
     }
 
@@ -266,11 +276,18 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
     final pickedDate = await showDatePicker(
       context: context,
       initialDate: DateTime.now(),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
+      firstDate: DateTime(1980),
+      lastDate: DateTime(2100),
+      builder: (pickerContext, child) {
+        return Localizations.override(
+          context: pickerContext,
+          delegates: const [SaturdayMaterialLocalizationsDelegate()],
+          child: Theme(data: Theme.of(context), child: child!),
+        );
+      },
     );
 
-    if (pickedDate != null) {
+    if (pickedDate != null && mounted) {
       setState(() {
         controller.text = pickedDate.toString().split(' ')[0];
       });
@@ -295,6 +312,35 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
     }
   }
 
+  List<MapEntry<String, String>> _buildGroupsList(
+    List<Map<String, dynamic>> records,
+  ) {
+    final groupsList = <MapEntry<String, String>>[
+      const MapEntry(_otherGroupId, _otherGroupName),
+    ];
+
+    final usedIds = <String>{_otherGroupId};
+
+    for (final record in records) {
+      final id = record['id']?.toString().trim() ?? '';
+      final name = record['groupTitle']?.toString().trim() ?? '';
+
+      if (id.isEmpty || name.isEmpty || usedIds.contains(id)) {
+        continue;
+      }
+
+      // Do not show the system Other group as a normal saved group.
+      if (id == 'system_other_group') {
+        continue;
+      }
+
+      usedIds.add(id);
+      groupsList.add(MapEntry(id, name));
+    }
+
+    return groupsList;
+  }
+
   @override
   Widget build(BuildContext context) {
     final appLocalizations = AppLocalizations.of(context)!;
@@ -306,9 +352,9 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded),
         ),
         title: Text(
-          widget.customer == null
+          widget.customer == null || widget.customer!.id.isEmpty
               ? appLocalizations.addNewCustomer
-              : 'Edit Customer',
+              : appLocalizations.editCustomer,
         ),
       ),
       body: SafeArea(
@@ -318,45 +364,20 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
             key: _formKey,
             child: Column(
               children: [
-                StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                  stream: TaqseetFirestoreServices.recordsStream(type: 'group'),
+                StreamBuilder<List<Map<String, dynamic>>>(
+                  stream: TaqseetFirestoreServices.localRecordsStream(
+                    type: 'group',
+                  ),
                   builder: (context, snapshot) {
-                    final List<MapEntry<String, String>> groupsList = [];
+                    final records = snapshot.data ?? <Map<String, dynamic>>[];
 
-                    bool hasOtherGroup = false;
-
-                    if (snapshot.hasData) {
-                      for (final document in snapshot.data!.docs) {
-                        final data = document.data();
-
-                        final groupName =
-                            data['groupTitle']?.toString().trim() ?? '';
-
-                        if (groupName.isEmpty) continue;
-
-                        if (document.id == _otherGroupId) {
-                          hasOtherGroup = true;
-
-                          groupsList.add(
-                            const MapEntry(_otherGroupId, _otherGroupName),
-                          );
-                        } else {
-                          groupsList.add(MapEntry(document.id, groupName));
-                        }
-                      }
-                    }
-
-                    if (!hasOtherGroup) {
-                      groupsList.insert(
-                        0,
-                        const MapEntry(_otherGroupId, _otherGroupName),
-                      );
-                    }
+                    final groupsList = _buildGroupsList(records);
 
                     return PersonalInformationCard(
                       selectedGroupId: _selectedGroupId,
                       groupsList: groupsList,
                       selectedImage: _selectedImage,
+                      existingImagePath: widget.customer?.imageUrl ?? '',
                       onGroupChanged: (value) {
                         final selectedGroup = groupsList.firstWhere(
                           (group) => group.key == (value ?? ''),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/features/main_layout/partners/data/model/partner_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
@@ -32,13 +33,17 @@ class PartnerCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final cardBg = isDark ? ColorManager.darkSurface : ColorManager.white;
+
     final innerBg = isDark
         ? ColorManager.darkSurfaceVariant
         : ColorManager.blueSoftBackground;
+
     final textColor = isDark ? ColorManager.white : ColorManager.navyText;
+
     final mutedColor = isDark
         ? ColorManager.darkMutedText
         : ColorManager.greyDark;
+
     final accentColor = isDark
         ? ColorManager.darkAccentGreen
         : ColorManager.green;
@@ -46,24 +51,20 @@ class PartnerCard extends StatelessWidget {
     final typeLabel = partner.isAdmin ? l10n.admin : l10n.secondaryPartner;
 
     final capitalPercentage = partner.partnersPercentage;
-
-    final partnerProfit = partner.partnerNetProfit;
-
     final partnerNewCapital = partner.partnerNewCapital;
 
     final actualProfitPercentage = partner.mainCapital > 0
-        ? (partnerProfit / partner.mainCapital) * 100
+        ? (partner.partnerNetProfit / partner.mainCapital) * 100
         : 0.0;
 
     final profitLabel = partner.isAdmin
         ? '100%'
         : '${partner.profitMargin.toStringAsFixed(2)}%';
 
-    ImageProvider? imageProvider;
-
-    if (partner.imagePath != null && partner.imagePath!.isNotEmpty) {
-      imageProvider = NetworkImage(partner.imagePath!);
-    }
+    final imageProvider = LocalImageService.getRecordImageProvider(
+      partner.toMap(),
+      remoteKey: 'imagePath',
+    );
 
     return InkWell(
       onTap: onTap,
@@ -91,15 +92,15 @@ class PartnerCard extends StatelessWidget {
                   backgroundImage: imageProvider,
                   child: imageProvider == null
                       ? Text(
-                    partner.name.isEmpty
-                        ? 'P'
-                        : partner.name[0].toUpperCase(),
-                    style: TextStyle(
-                      color: accentColor,
-                      fontSize: 16.sp,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  )
+                          partner.name.isEmpty
+                              ? 'P'
+                              : partner.name[0].toUpperCase(),
+                          style: TextStyle(
+                            color: accentColor,
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        )
                       : null,
                 ),
                 SizedBox(width: 10.w),
@@ -156,7 +157,7 @@ class PartnerCard extends StatelessWidget {
                       ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: 120.w),
                         child: Text(
-                          '${l10n.secondaryProfitTotal}: ${secondaryProfitTotal.toStringAsFixed(2)}%',
+                          '${l10n.secondaryProfitTotal}: ${secondaryProfitTotal.toStringAsFixed(1)}%',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.end,
@@ -209,7 +210,7 @@ class PartnerCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                if (partner.phone.isNotEmpty) ...[
+                if (partner.phone.isNotEmpty)
                   Expanded(
                     child: Row(
                       children: [
@@ -231,7 +232,6 @@ class PartnerCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                ],
                 if (partner.address.isNotEmpty) ...[
                   SizedBox(width: 6.w),
                   Expanded(
@@ -267,8 +267,8 @@ class PartnerCard extends StatelessWidget {
                   child: _capitalBox(
                     label: l10n.mainCapital,
                     value:
-                    '${partner.mainCapital.toStringAsFixed(2)} $currency',
-                    percentage: '${capitalPercentage.toStringAsFixed(2)}%',
+                        '${partner.mainCapital.toStringAsFixed(1)} $currency',
+                    percentage: '${capitalPercentage.toStringAsFixed(1)}%',
                     background: innerBg,
                     labelColor: mutedColor,
                     valueColor: textColor,
@@ -279,8 +279,8 @@ class PartnerCard extends StatelessWidget {
                 Expanded(
                   child: _capitalBox(
                     label: l10n.newCapital,
-                    value: '${partnerNewCapital.toStringAsFixed(2)} $currency',
-                    percentage: '${actualProfitPercentage.toStringAsFixed(2)}%',
+                    value: '${partnerNewCapital.toStringAsFixed(1)} $currency',
+                    percentage: '${actualProfitPercentage.toStringAsFixed(1)}%',
                     percentageColor: accentColor,
                     background: innerBg,
                     labelColor: mutedColor,

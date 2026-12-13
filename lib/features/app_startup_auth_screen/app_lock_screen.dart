@@ -16,9 +16,9 @@ class _AppLockScreenState extends State<AppLockScreen>
     with WidgetsBindingObserver {
   final LocalAuthentication _auth = LocalAuthentication();
 
-  bool _isChecking = true;
+  //bool _isChecking = true;
   bool _isAuthenticating = false;
-  bool _hasBiometric = false;
+  bool _isChecking = false;
   bool _isUnavailable = false;
 
   @override
@@ -27,54 +27,54 @@ class _AppLockScreenState extends State<AppLockScreen>
     WidgetsBinding.instance.addObserver(this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkAndAuthenticate();
+      _authenticate();
     });
   }
 
-  Future<void> _checkAndAuthenticate() async {
-    if (_isAuthenticating) return;
-
-    setState(() {
-      _isChecking = true;
-      _isUnavailable = false;
-    });
-
-    try {
-      final isSupported = await _auth.isDeviceSupported();
-      final canCheckBiometrics = await _auth.canCheckBiometrics;
-      final availableBiometrics = await _auth.getAvailableBiometrics();
-
-      if (!isSupported || !canCheckBiometrics || availableBiometrics.isEmpty) {
-        if (!mounted) return;
-
-        setState(() {
-          _hasBiometric = false;
-          _isChecking = false;
-        });
-
-        _goToSplash();
-        return;
-      }
-
-      if (!mounted) return;
-
-      setState(() {
-        _hasBiometric = true;
-        _isChecking = false;
-      });
-
-      await _authenticate();
-    } catch (_) {
-      if (!mounted) return;
-
-      setState(() {
-        _hasBiometric = false;
-        _isChecking = false;
-      });
-
-      _goToSplash();
-    }
-  }
+  // Future<void> _checkAndAuthenticate() async {
+  //   if (_isAuthenticating) return;
+  //
+  //   setState(() {
+  //     _isChecking = true;
+  //     _isUnavailable = false;
+  //   });
+  //
+  //   try {
+  //     final isSupported = await _auth.isDeviceSupported();
+  //     final canCheckBiometrics = await _auth.canCheckBiometrics;
+  //     final availableBiometrics = await _auth.getAvailableBiometrics();
+  //
+  //     if (!isSupported || !canCheckBiometrics || availableBiometrics.isEmpty) {
+  //       if (!mounted) return;
+  //
+  //       setState(() {
+  //         _hasBiometric = false;
+  //         _isChecking = false;
+  //       });
+  //
+  //       _goToSplash();
+  //       return;
+  //     }
+  //
+  //     if (!mounted) return;
+  //
+  //     setState(() {
+  //       _hasBiometric = true;
+  //       _isChecking = false;
+  //     });
+  //
+  //     await _authenticate();
+  //   } catch (_) {
+  //     if (!mounted) return;
+  //
+  //     setState(() {
+  //       _hasBiometric = false;
+  //       _isChecking = false;
+  //     });
+  //
+  //     _goToSplash();
+  //   }
+  // }
 
   Future<void> _authenticate() async {
     if (_isAuthenticating) return;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
@@ -86,6 +87,7 @@ class GroupDetailsCustomerCard extends StatelessWidget {
         localizedStatusText = l10n.unpaid;
         break;
     }
+    final imageProvider = LocalImageService.getImageProvider(customer.imageUrl);
 
     return Material(
       color: cardColor,
@@ -108,10 +110,8 @@ class GroupDetailsCustomerCard extends StatelessWidget {
                   CircleAvatar(
                     radius: 20.r,
                     backgroundColor: primaryColor.withOpacity(0.12),
-                    backgroundImage: customer.imageUrl.isNotEmpty
-                        ? NetworkImage(customer.imageUrl)
-                        : null,
-                    child: customer.imageUrl.isEmpty
+                    backgroundImage: imageProvider,
+                    child: imageProvider == null
                         ? Icon(
                             Icons.person_outline_rounded,
                             color: primaryColor,

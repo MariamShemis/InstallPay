@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:smart_installment_management/core/firebase/taqseet_firestore_services.dart';
 import 'package:smart_installment_management/core/services/cloudinary_services.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/core/utils/helper/payment_status_helper.dart';
 import 'package:smart_installment_management/features/add_customer/data/cubit/add_customer_state.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
@@ -384,10 +385,15 @@ class AddCustomerCubit extends Cubit<AddCustomerState> {
         throw Exception('Please select a valid first installment date.');
       }
 
+      // String imageUrl = customer.imageUrl;
+      //
+      // if (image != null) {
+      //   imageUrl = await CloudinaryServices.uploadImage(image);
+      // }
       String imageUrl = customer.imageUrl;
 
       if (image != null) {
-        imageUrl = await CloudinaryServices.uploadImage(image);
+        imageUrl = await LocalImageService.saveImageLocally(image);
       }
 
       List<InstallmentModel> schedule;

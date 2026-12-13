@@ -4,21 +4,22 @@ class PartnerModel {
   final String id;
   final String name;
   final String? imagePath;
+  final String? localImagePath;
   final String address;
   final String phone;
   final double mainCapital;
   final double profitMargin;
   final PartnerType type;
-
-  // Calculated values
   final double partnersPercentage;
   final double partnerNetProfit;
   final double partnerNewCapital;
+  final DateTime? createdAt;
 
   const PartnerModel({
     required this.id,
     required this.name,
     this.imagePath,
+    this.localImagePath,
     required this.address,
     required this.phone,
     required this.mainCapital,
@@ -27,6 +28,7 @@ class PartnerModel {
     this.partnersPercentage = 0,
     this.partnerNetProfit = 0,
     this.partnerNewCapital = 0,
+    this.createdAt,
   });
 
   bool get isAdmin => type == PartnerType.admin;
@@ -46,11 +48,14 @@ class PartnerModel {
     double? partnersPercentage,
     double? partnerNetProfit,
     double? partnerNewCapital,
+    String? localImagePath,
+    DateTime? createdAt,
   }) {
     return PartnerModel(
       id: id ?? this.id,
       name: name ?? this.name,
       imagePath: clearImagePath ? null : imagePath ?? this.imagePath,
+      localImagePath: localImagePath ?? this.localImagePath,
       address: address ?? this.address,
       phone: phone ?? this.phone,
       mainCapital: mainCapital ?? this.mainCapital,
@@ -59,6 +64,7 @@ class PartnerModel {
       partnersPercentage: partnersPercentage ?? this.partnersPercentage,
       partnerNetProfit: partnerNetProfit ?? this.partnerNetProfit,
       partnerNewCapital: partnerNewCapital ?? this.partnerNewCapital,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 
@@ -66,6 +72,7 @@ class PartnerModel {
     return {
       'name': name,
       'imagePath': imagePath,
+      'localImagePath': localImagePath,
       'address': address,
       'phone': phone,
       'mainCapital': mainCapital,
@@ -74,6 +81,7 @@ class PartnerModel {
       'partnersPercentage': partnersPercentage,
       'partnerNetProfit': partnerNetProfit,
       'partnerNewCapital': partnerNewCapital,
+      'createdAt': createdAt?.toIso8601String(),
     };
   }
 
@@ -89,6 +97,7 @@ class PartnerModel {
       id: id,
       name: map['name']?.toString() ?? '',
       imagePath: map['imagePath']?.toString(),
+      localImagePath: map['localImagePath']?.toString(),
       address: map['address']?.toString() ?? '',
       phone: map['phone']?.toString() ?? '',
       mainCapital: _toDouble(map['mainCapital']),
@@ -99,12 +108,28 @@ class PartnerModel {
       partnersPercentage: _toDouble(map['partnersPercentage']),
       partnerNetProfit: _toDouble(map['partnerNetProfit']),
       partnerNewCapital: _toDouble(map['partnerNewCapital']),
+      createdAt: _toDateTime(map['createdAt']),
     );
   }
 
   static double _toDouble(dynamic value) {
     if (value is num) return value.toDouble();
-
     return double.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  static DateTime? _toDateTime(dynamic value) {
+    if (value == null) return null;
+
+    if (value is DateTime) return value;
+
+    if (value is String) {
+      return DateTime.tryParse(value);
+    }
+
+    try {
+      return value.toDate() as DateTime;
+    } catch (_) {
+      return null;
+    }
   }
 }

@@ -561,7 +561,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get group => 'المجموعة';
 
   @override
-  String get selectGroup => 'اختر المجموعة';
+  String get selectGroup => 'من فضلك اختاري مجموعة.';
 
   @override
   String get customerName => 'اسم العميل';
@@ -1358,6 +1358,143 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get noOverdueCustomers => 'لا يوجد عملاء متأخرون';
+
+  @override
+  String get editCustomer => 'تعديل بيانات العميل';
+
+  @override
+  String get customerAddedSuccessfully => 'تمت إضافة العميل بنجاح';
+
+  @override
+  String get validInstallmentAmount => 'من فضلك أدخلي مبلغ قسط صحيح.';
+
+  @override
+  String get selectFirstInstallmentDate => 'من فضلك اختاري تاريخ أول قسط.';
+
+  @override
+  String get upToDate => 'منتظم';
+
+  @override
+  String get personalWallet => 'المحفظة الشخصية';
+
+  @override
+  String get addWalletEntry => 'إضافة سجل للمحفظة';
+
+  @override
+  String get editWalletEntry => 'تعديل سجل المحفظة';
+
+  @override
+  String get walletHistory => 'سجل المعاملات';
+
+  @override
+  String walletRecords(Object count) {
+    return 'سجلات المحفظة: $count';
+  }
+
+  @override
+  String get noWalletRecords => 'لا توجد سجلات في المحفظة حتى الآن';
+
+  @override
+  String get deleteWalletEntry => 'حذف السجل';
+
+  @override
+  String get confirmDeleteWalletEntry => 'هل أنت متأكد من حذف هذا السجل من المحفظة؟';
+
+  @override
+  String get saveWalletEntry => 'حفظ السجل';
+
+  @override
+  String get walletError => 'حدث خطأ أثناء حفظ سجل المحفظة';
+
+  @override
+  String get wallet => 'المحفظة';
+
+  @override
+  String get deleteAllRecords => 'حذف كل السجلات';
+
+  @override
+  String get confirmDeleteAllRecords => 'هل أنت متأكد أنك تريد حذف جميع السجلات؟';
+
+  @override
+  String get deleteAllRecordsError => 'حدث خطأ أثناء حذف جميع السجلات.';
+
+  @override
+  String get phoneNumberCopied => 'تم نسخ رقم الهاتف';
+
+  @override
+  String get totalMainCapital => 'Total Main Capital';
+
+  @override
+  String get partnersCount => 'Partners Count';
+
+  @override
+  String get bulkInstallmentPayment => 'دفع أقساط الجروب';
+
+  @override
+  String get bulkPaymentInstructions => 'اختاري العملاء وحددي مبلغ الدفع لكل عميل';
+
+  @override
+  String get bulkEligibleCustomers => 'العملاء المستحقون';
+
+  @override
+  String get bulkNoDueInstallments => 'لا توجد أقساط مستحقة خلال الفترة المحددة';
+
+  @override
+  String get installmentDueDate => 'تاريخ الاستحقاق';
+
+  @override
+  String get paymentAmount => 'مبلغ الدفع';
+
+  @override
+  String get maximumAmount => 'الحد الأقصى';
+
+  @override
+  String get selectedCustomersCount => 'عدد العملاء المحددين';
+
+  @override
+  String get totalPayment => 'إجمالي الدفع';
+
+  @override
+  String get confirmPayment => 'تأكيد الدفع';
+
+  @override
+  String get bulkProcessingPayments => 'جاري تنفيذ الدفعات';
+
+  @override
+  String get successfulOperations => 'العمليات الناجحة';
+
+  @override
+  String get failedOperations => 'العمليات الفاشلة';
+
+  @override
+  String get bulkPaymentsCompleted => 'انتهى تنفيذ الدفعات';
+
+  @override
+  String get totalAmountPaid => 'إجمالي المبلغ المدفوع';
+
+  @override
+  String get bulkFailedCustomers => 'العملاء الذين لم تتم عملية الدفع لهم';
+
+  @override
+  String get backToGroup => 'العودة للجروب';
+
+  @override
+  String get currentWeek => 'الأسبوع الحالي';
+
+  @override
+  String get currentMonth => 'الشهر الحالي';
+
+  @override
+  String get bulkPayDueCustomers => 'دفع الأقساط المستحقة';
+
+  @override
+  String get bulkSelectAtLeastOne => 'اختاري عميلًا واحدًا على الأقل.';
+
+  @override
+  String get bulkInvalidAmounts => 'يوجد مبلغ دفع غير صحيح.';
+
+  @override
+  String get ofLabel => 'من';
 
   @override
   String get edit => 'تعديل';

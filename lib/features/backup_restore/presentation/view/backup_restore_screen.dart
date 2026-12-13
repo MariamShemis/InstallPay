@@ -38,7 +38,10 @@ class _BackupRestoreView extends StatelessWidget {
             color: Colors.orange,
             size: 40.r,
           ),
-          title: Text(l10n.restoreBackupPromptTitle, textAlign: TextAlign.center),
+          title: Text(
+            l10n.restoreBackupPromptTitle,
+            textAlign: TextAlign.center,
+          ),
           content: Text(
             l10n.restoreBackupPromptDescription,
             textAlign: TextAlign.center,
@@ -70,7 +73,7 @@ class _BackupRestoreView extends StatelessWidget {
 
     if (!confirmed || !context.mounted) return;
 
-    context.read<BackupRestoreCubit>().restoreBackup();
+    context.read<BackupRestoreCubit>().restoreBackup(context);
   }
 
   @override
@@ -153,10 +156,10 @@ class _BackupRestoreView extends StatelessWidget {
                         onPressed: state.isLoading
                             ? null
                             : () {
-                          context
-                              .read<BackupRestoreCubit>()
-                              .createBackup();
-                        },
+                                context
+                                    .read<BackupRestoreCubit>()
+                                    .createBackup();
+                              },
                         icon: const Icon(Icons.cloud_upload_outlined),
                         label: Text(
                           l10n.createBackup.toUpperCase(),
@@ -274,11 +277,11 @@ class _BackupRestoreView extends StatelessWidget {
               onChanged: state.isLoading
                   ? null
                   : (value) {
-                if (value == null) return;
-                context.read<BackupRestoreCubit>().changeBackupType(
-                  value,
-                );
-              },
+                      if (value == null) return;
+                      context.read<BackupRestoreCubit>().changeBackupType(
+                        value,
+                      );
+                    },
               title: Text(l10n.googleDrive),
               secondary: Icon(Icons.cloud, color: primaryColor),
             ),
@@ -289,11 +292,11 @@ class _BackupRestoreView extends StatelessWidget {
               onChanged: state.isLoading
                   ? null
                   : (value) {
-                if (value == null) return;
-                context.read<BackupRestoreCubit>().changeBackupType(
-                  value,
-                );
-              },
+                      if (value == null) return;
+                      context.read<BackupRestoreCubit>().changeBackupType(
+                        value,
+                      );
+                    },
               title: Text(l10n.localDevice),
               secondary: Icon(Icons.phone_android, color: primaryColor),
             ),

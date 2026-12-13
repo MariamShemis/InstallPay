@@ -1,25 +1,21 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:smart_installment_management/core/firebase/local_database_service.dart';
+import 'package:smart_installment_management/core/services/sync_service.dart';
 
 class BackupDataService {
   BackupDataService._();
 
   static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  static const int _formatVersion = 1;
-  static const int _batchLimit = 400;
+  static final LocalDatabaseService _localDatabase =
+      LocalDatabaseService.instance;
 
-  static const List<String> _profileFields = [
-    'name',
-    'phoneNumber',
-    'jobTitle',
-    'birthday',
-    'gender',
-    'image',
-  ];
+  static const int _formatVersion = 2;
 
   static String get _currentUid {
     final user = FirebaseAuth.instance.currentUser;
@@ -31,91 +27,135 @@ class BackupDataService {
     return user.uid;
   }
 
-  static DocumentReference<Map<String, dynamic>> get _userReference {
-    return _firestore.collection('users').doc(_currentUid);
+  static CollectionReference<Map<String, dynamic>> _collection(String uid) {
+    return _firestore.collection('users').doc(uid).collection('taqseet');
   }
 
-  static CollectionReference<Map<String, dynamic>> get _taqseetCollection {
-    return _userReference.collection('taqseet');
+  static bool _isExcludedRecord(String id, String type) {
+    final normalizedType = type.trim().toLowerCase();
+
+    return normalizedType == 'profile' ||
+        normalizedType == 'user_profile' ||
+        normalizedType == 'user_profiles';
   }
 
   static Future<String> createBackupJson() async {
     final uid = _currentUid;
 
-    final userDocument = await _userReference.get();
+    await _localDatabase.ensureProjectStateRecord(uid: uid);
 
-    if (!userDocument.exists || userDocument.data() == null) {
-      throw Exception('User profile was not found.');
-    }
-
-    final recordsSnapshot = await _taqseetCollection.get();
-
-    final userData = userDocument.data()!;
-
-    final profileData = <String, dynamic>{};
-
-    for (final field in _profileFields) {
-      if (userData.containsKey(field)) {
-        profileData[field] = userData[field];
-      }
-    }
+    final localRecords = await _localDatabase.getAllRecords(uid: uid);
 
     final records = <Map<String, dynamic>>[];
 
-    for (final document in recordsSnapshot.docs) {
-      records.add({'id': document.id, 'data': _encodeValue(document.data())});
+    for (final record in localRecords) {
+      final id = record['id']?.toString();
+
+      if (id == null || id.isEmpty) continue;
+
+      final rawData = record['data'];
+
+      if (rawData is! Map) continue;
+
+      final data = Map<String, dynamic>.from(rawData);
+
+      final type = record['type']?.toString() ?? data['type']?.toString() ?? '';
+
+      if (type.isEmpty || _isExcludedRecord(id, type)) {
+        continue;
+      }
+
+      data['type'] = type;
+
+      records.add({'id': id, 'type': type, 'data': _encodeValue(data)});
     }
 
     final backup = <String, dynamic>{
       'formatVersion': _formatVersion,
-      'uid': uid,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
-      'profile': _encodeValue(profileData),
       'records': records,
     };
 
     return jsonEncode(backup);
   }
 
-  static Future<void> restoreBackupJson(String jsonString) async {
-    final uid = _currentUid;
+  static String _normalizeText(dynamic value) {
+    if (value == null) return '';
 
+    var result = value.toString().trim().toLowerCase();
+
+    result = result
+        .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
+        .replaceAll('\u0640', '')
+        .replaceAll('أ', 'ا')
+        .replaceAll('إ', 'ا')
+        .replaceAll('آ', 'ا')
+        .replaceAll('ٱ', 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ؤ', 'و')
+        .replaceAll('ئ', 'ي')
+        .replaceAll(RegExp(r'\s+'), ' ');
+
+    return result;
+  }
+
+  static String? _semanticKey(String type, Map<String, dynamic> data) {
+    final normalizedType = type.trim().toLowerCase();
+
+    switch (normalizedType) {
+      case 'customer':
+        return _nameSemanticKey('customer', data['customerName']);
+
+      case 'partner':
+        return _nameSemanticKey('partner', data['name']);
+
+      case 'group':
+        return _nameSemanticKey('group', data['groupTitle']);
+
+      case 'tracker':
+      case 'personal_tracker':
+        return _nameSemanticKey(normalizedType, data['personName']);
+
+      default:
+        return null;
+    }
+  }
+
+  static String? _nameSemanticKey(String type, dynamic value) {
+    if (value == null) return null;
+
+    final name = value.toString();
+
+    if (name.trim().isEmpty) return null;
+
+    // مقارنة حرفية للاسم، دون تطبيع أو تغيير الحروف.
+    return '$type|$name';
+  }
+
+  static Future<int> restoreBackupJson(String jsonString) async {
+    final currentUid = _currentUid;
+
+    // 1. Validate the backup before modifying any data.
     final decoded = jsonDecode(jsonString);
 
-    if (decoded is! Map<String, dynamic>) {
+    if (decoded is! Map) {
       throw Exception('Invalid backup file.');
     }
 
-    if (decoded['formatVersion'] != _formatVersion) {
+    final version = decoded['formatVersion'];
+
+    if (version != 1 && version != 2) {
       throw Exception('Unsupported backup file version.');
     }
 
-    if (decoded['uid'] != uid) {
-      throw Exception('This backup belongs to another account.');
-    }
-
-    final rawProfile = decoded['profile'];
     final rawRecords = decoded['records'];
 
-    if (rawProfile is! Map || rawRecords is! List) {
+    if (rawRecords is! List) {
       throw Exception('Backup data is incomplete.');
     }
 
-    final decodedProfile = _decodeValue(rawProfile);
-
-    if (decodedProfile is! Map) {
-      throw Exception('Invalid profile data.');
-    }
-
-    final profileData = <String, dynamic>{};
-
-    for (final field in _profileFields) {
-      if (decodedProfile.containsKey(field)) {
-        profileData[field] = decodedProfile[field];
-      }
-    }
-
-    final restoredRecords = <String, Map<String, dynamic>>{};
+    final recordsToRestore = <Map<String, dynamic>>[];
+    final originalIds = <String>{};
 
     for (final item in rawRecords) {
       if (item is! Map) {
@@ -123,74 +163,182 @@ class BackupDataService {
       }
 
       final id = item['id'];
+      final type = item['type'];
       final rawData = item['data'];
 
-      if (id is! String || id.trim().isEmpty || rawData is! Map) {
+      if (id is! String ||
+          id.trim().isEmpty ||
+          rawData is! Map) {
         throw Exception('Invalid record information.');
       }
 
-      if (restoredRecords.containsKey(id)) {
-        throw Exception('Duplicate record ID in backup.');
+      if (!originalIds.add(id)) {
+        throw Exception('Duplicate record ID in backup: $id');
+      }
+
+      final recordType = type is String && type.trim().isNotEmpty
+          ? type.trim()
+          : rawData['type']?.toString() ?? '';
+
+      if (recordType.isEmpty) {
+        throw Exception('Record type is missing.');
+      }
+
+      if (_isExcludedRecord(id, recordType)) {
+        continue;
       }
 
       final decodedData = _decodeValue(rawData);
 
       if (decodedData is! Map) {
-        throw Exception('Invalid record data.');
+        throw Exception('Invalid record data for $id.');
       }
 
-      restoredRecords[id] = Map<String, dynamic>.from(decodedData);
+      final recordData = Map<String, dynamic>.from(decodedData);
+
+      recordData['type'] = recordType;
+
+      // Keep the original IDs and update portable references.
+      final rewrittenData = _rewriteReferences(
+        recordData,
+        idMapping: {
+          for (final recordId in originalIds) recordId: recordId,
+        },
+        currentUid: currentUid,
+      );
+
+      if (rewrittenData is! Map) {
+        throw Exception('Could not prepare record $id.');
+      }
+
+      final cleanData = _removeUnavailableLocalImages(
+        Map<String, dynamic>.from(rewrittenData),
+      );
+
+      cleanData['type'] = recordType;
+
+      recordsToRestore.add({
+        'id': id,
+        'type': recordType,
+        'data': cleanData,
+      });
+    }
+    // 2. Pause normal synchronization.
+    await SyncService.instance.pauseForBackupRestore();
+
+    bool resumed = false;
+    bool restoreCompleted = false;
+
+    try {
+      // Delete old project records from Firebase.
+      // The users/{uid} account document remains untouched.
+      await _deleteCloudProjectRecords(currentUid);
+
+      // Replace local project records.
+      // user_profiles and profile_update operations are preserved.
+      final restoredCount = await _localDatabase.replaceAllRecords(
+        uid: currentUid,
+        records: recordsToRestore,
+      );
+
+      // Allow the restored records to sync.
+      await SyncService.instance.resumeAfterBackupRestore(
+        syncImmediately: false,
+      );
+
+      resumed = true;
+
+      // Upload all restored records and wait for Firebase confirmation.
+      await SyncService.instance.syncPendingOperationsAndWait();
+
+      restoreCompleted = true;
+
+      return restoredCount;
+    } finally {
+      if (!resumed) {
+        await SyncService.instance.resumeAfterBackupRestore(
+          syncImmediately: false,
+        );
+      } else if (!restoreCompleted) {
+        // If upload failed, allow pending operations to retry.
+        await SyncService.instance.resumeAfterBackupRestore();
+      }
+    }
+  }
+
+  static Future<void> _deleteCloudProjectRecords(String uid) async {
+    final snapshot = await _collection(uid).get();
+
+    final documentsToDelete =
+    <DocumentReference<Map<String, dynamic>>>[];
+
+    for (final document in snapshot.docs) {
+      final data = document.data();
+
+      final type = data['type']?.toString() ?? '';
+
+      if (_isExcludedRecord(document.id, type)) {
+        continue;
+      }
+
+      documentsToDelete.add(document.reference);
     }
 
-    // Read current records before changing Firestore.
-    final currentRecords = await _taqseetCollection.get();
+    const batchSize = 400;
 
-    final recordIds = restoredRecords.keys.toSet();
-    final recordEntries = restoredRecords.entries.toList();
-
-    // Restore records in batches.
-    for (int start = 0; start < recordEntries.length; start += _batchLimit) {
-      final end = (start + _batchLimit < recordEntries.length)
-          ? start + _batchLimit
-          : recordEntries.length;
-
+    for (int i = 0; i < documentsToDelete.length; i += batchSize) {
       final batch = _firestore.batch();
 
-      for (int i = start; i < end; i++) {
-        final entry = recordEntries[i];
+      final end = (i + batchSize < documentsToDelete.length)
+          ? i + batchSize
+          : documentsToDelete.length;
 
-        final document = _taqseetCollection.doc(entry.key);
-
-        batch.set(document, entry.value);
+      for (int j = i; j < end; j++) {
+        batch.delete(documentsToDelete[j]);
       }
 
       await batch.commit();
     }
+  }
 
-    // Delete records that are not included in the backup.
-    final recordsToDelete = currentRecords.docs
-        .where((document) => !recordIds.contains(document.id))
-        .toList();
+  static String? _findExistingOtherGroupId(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> cloudDocs,
+    List<Map<String, dynamic>> localRecords,
+  ) {
+    for (final document in cloudDocs) {
+      final data = document.data();
 
-    for (int start = 0; start < recordsToDelete.length; start += _batchLimit) {
-      final end = (start + _batchLimit < recordsToDelete.length)
-          ? start + _batchLimit
-          : recordsToDelete.length;
-
-      final batch = _firestore.batch();
-
-      for (int i = start; i < end; i++) {
-        batch.delete(recordsToDelete[i].reference);
+      if (data['type'] == 'group' && _isOtherGroup(document.id, data)) {
+        return document.id;
       }
-
-      await batch.commit();
     }
 
-    // Update allowed profile fields only.
-    // Email, role, biometric settings and credentials remain unchanged.
-    if (profileData.isNotEmpty) {
-      await _userReference.set(profileData, SetOptions(merge: true));
+    for (final record in localRecords) {
+      final rawData = record['data'];
+
+      if (rawData is! Map) continue;
+
+      final data = Map<String, dynamic>.from(rawData);
+      final id = record['id']?.toString() ?? '';
+      final type = record['type']?.toString() ?? data['type']?.toString() ?? '';
+
+      if (type == 'group' && _isOtherGroup(id, data)) {
+        return id;
+      }
     }
+
+    return null;
+  }
+
+  static bool _isOtherGroup(String id, Map<String, dynamic> data) {
+    final normalizedId = id.trim().toLowerCase();
+    final title = data['groupTitle']?.toString().trim().toLowerCase();
+
+    return normalizedId == 'system_other_group' ||
+        normalizedId == '__other__' ||
+        title == 'other' ||
+        title == 'أخرى' ||
+        title == 'اخرى';
   }
 
   static dynamic _encodeValue(dynamic value) {
@@ -261,7 +409,11 @@ class BackupDataService {
       }
 
       if (type == 'document_reference') {
-        return _firestore.doc(value['path'] as String);
+        // نحتفظ بالمسار حتى ننتهي من تخصيص IDs الجديدة.
+        return {
+          '__portable_reference': true,
+          'path': value['path']?.toString() ?? '',
+        };
       }
 
       if (type == 'datetime') {
@@ -283,4 +435,142 @@ class BackupDataService {
 
     return value;
   }
+
+  static dynamic _rewriteReferences(
+    dynamic value, {
+    required Map<String, String> idMapping,
+    required String currentUid,
+  }) {
+    if (value is List) {
+      return value
+          .map(
+            (item) => _rewriteReferences(
+              item,
+              idMapping: idMapping,
+              currentUid: currentUid,
+            ),
+          )
+          .toList();
+    }
+
+    if (value is Map) {
+      final map = Map<String, dynamic>.from(value);
+
+      if (map['__portable_reference'] == true) {
+        final originalPath = map['path']?.toString() ?? '';
+        final segments = originalPath.split('/');
+
+        if (segments.length == 4 &&
+            segments[0] == 'users' &&
+            segments[2] == 'taqseet') {
+          final oldId = segments[3];
+          final newId = idMapping[oldId];
+
+          if (newId != null) {
+            return {
+              '__portable_reference': true,
+              'path': 'users/$currentUid/taqseet/$newId',
+            };
+          }
+
+          // المرجع يشير إلى سجل لم يتم استيراده.
+          return {'__portable_reference': true, 'path': ''};
+        }
+
+        return {'__portable_reference': true, 'path': ''};
+      }
+
+      final result = <String, dynamic>{};
+
+      map.forEach((key, item) {
+        result[key] = _rewriteReferences(
+          item,
+          idMapping: idMapping,
+          currentUid: currentUid,
+        );
+      });
+
+      return result;
+    }
+
+    return value;
+  }
+
+  static Map<String, dynamic> _removeUnavailableLocalImages(
+    Map<String, dynamic> data,
+  ) {
+    final result = <String, dynamic>{};
+
+    for (final entry in data.entries) {
+      final key = entry.key;
+      final normalizedKey = key.toLowerCase();
+      final value = entry.value;
+
+      if (normalizedKey.contains('localimagepath') ||
+          normalizedKey.contains('localphotopath')) {
+        continue;
+      }
+
+      if (value is Map) {
+        result[key] = _removeUnavailableLocalImages(
+          Map<String, dynamic>.from(value),
+        );
+        continue;
+      }
+
+      if (value is List) {
+        result[key] = value.map((item) {
+          if (item is Map) {
+            return _removeUnavailableLocalImages(
+              Map<String, dynamic>.from(item),
+            );
+          }
+
+          return item;
+        }).toList();
+
+        continue;
+      }
+
+      final isImageField =
+          normalizedKey.contains('image') || normalizedKey.contains('photo');
+
+      if (isImageField && value is String && _isLocalPath(value)) {
+        continue;
+      }
+
+      result[key] = value;
+    }
+
+    return result;
+  }
+
+  static bool _isLocalPath(String value) {
+    final normalized = value.trim().toLowerCase();
+
+    if (normalized.isEmpty) return false;
+
+    if (normalized.startsWith('http://') ||
+        normalized.startsWith('https://') ||
+        normalized.startsWith('asset:') ||
+        normalized.startsWith('data:') ||
+        normalized.startsWith('content:') ||
+        normalized.startsWith('file:')) {
+      return false;
+    }
+
+    return value.contains('/') || value.contains(r'\');
+  }
+}
+
+class _BackupRecord {
+  final String originalId;
+  final String type;
+  final Map<String, dynamic> data;
+
+  const _BackupRecord({
+    required this.originalId,
+    required this.type,
+    required this.data,
+  });
 }

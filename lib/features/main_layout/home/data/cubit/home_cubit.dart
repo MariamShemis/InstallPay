@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:smart_installment_management/core/firebase/firebase_auth_services.dart';
+import 'package:smart_installment_management/core/firebase/local_database_service.dart';
 import 'package:smart_installment_management/core/firebase/taqseet_firestore_services.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/core/utils/helper/payment_status_helper.dart';
 import 'package:smart_installment_management/features/auth/data/model/user_model.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
@@ -49,11 +52,19 @@ class HomeCubit extends Cubit<HomeState> {
   bool _trackerLoaded = false;
   bool _groupsLoaded = false;
 
-  StreamSubscription? _partnerSubscription;
-  StreamSubscription? _customerSubscription;
-  StreamSubscription? _trackerSubscription;
-  StreamSubscription? _groupsSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>? _partnerSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>? _customerSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>? _trackerSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>? _groupsSubscription;
   int _delinquentCustomersCount = 0;
+  double _openingCash = 0;
+  double _openingMainCapital = 0;
+  double _openingCollected = 0;
+  double _openingPurchasePrices = 0;
+
+  bool _projectStateLoaded = false;
+
+  StreamSubscription<Map<String, dynamic>?>? _projectStateSubscription;
 
   Future<void> loadUser() async {
     if (isClosed) return;
@@ -65,21 +76,70 @@ class HomeCubit extends Cubit<HomeState> {
       await _customerSubscription?.cancel();
       await _trackerSubscription?.cancel();
       await _groupsSubscription?.cancel();
+      await _projectStateSubscription?.cancel();
 
       _resetFinancialData();
 
-      final currentUser = await FirebaseAuthServices.getCurrentUser();
+      final authUser = FirebaseAuthServices.currentFirebaseUser;
 
-      if (isClosed) return;
-
-      if (currentUser == null) {
+      if (authUser == null) {
         user = null;
         emit(HomeError('User data not found.'));
         return;
       }
 
-      user = currentUser;
+      final cachedData = await LocalDatabaseService.instance.getUserProfile(
+        uid: authUser.uid,
+      );
+      if (isClosed) return;
 
+      if (cachedData != null) {
+        user = UserModel.fromMap({
+          ...cachedData,
+          'id': authUser.uid,
+          'email': cachedData['email'] ?? authUser.email ?? '',
+        });
+      }
+
+      try {
+        final remoteUser = await FirebaseAuthServices.getCurrentUser();
+
+        if (isClosed) return;
+
+        if (remoteUser != null) {
+          final userData = remoteUser.toMap();
+
+          userData['id'] = authUser.uid;
+          userData['email'] = userData['email'] ?? authUser.email ?? '';
+
+          await LocalImageService.cacheRemoteImagesInMap(userData);
+
+          if (isClosed) return;
+
+          final updatedUser = UserModel.fromMap(userData);
+
+          await LocalDatabaseService.instance.saveUserProfile(
+            uid: authUser.uid,
+            data: updatedUser.toMap(),
+          );
+
+          user = updatedUser;
+        }
+      } catch (error) {
+        // Keep cached profile if Firebase is unavailable.
+      }
+
+      if (isClosed) return;
+
+      if (user == null) {
+        emit(HomeError('User data not found.'));
+        return;
+      }
+
+      // Listen to the current project baselines.
+      _listenToProjectState(authUser.uid);
+
+      // Start local database streams.
       _listenToPartners();
       _listenToCustomers();
       _listenToTracker();
@@ -103,6 +163,13 @@ class HomeCubit extends Cubit<HomeState> {
     _totalPayOut = 0;
     _trackerBalance = 0;
 
+    _openingCash = 0;
+    _openingMainCapital = 0;
+    _openingCollected = 0;
+    _openingPurchasePrices = 0;
+
+    _projectStateLoaded = false;
+
     _groupsCount = 0;
     _monthTarget = 0;
     _monthCollection = 0;
@@ -112,6 +179,7 @@ class HomeCubit extends Cubit<HomeState> {
     _delinquentCustomersCount = 0;
     _todayCollection = 0;
     _todayCustomersCount = 0;
+
     _dailyCollections = [];
 
     _customers = [];
@@ -211,14 +279,54 @@ class HomeCubit extends Cubit<HomeState> {
     return null;
   }
 
+  void _listenToProjectState(String uid) {
+    _projectStateSubscription = LocalDatabaseService.instance
+        .watchProjectState(uid: uid)
+        .listen(
+          (projectState) {
+            if (isClosed) return;
+
+            _openingCash = _readAmount(projectState?['opening_cash']);
+
+            _openingCollected = _readAmount(projectState?['opening_collected']);
+
+            _openingPurchasePrices = _readAmount(
+              projectState?['opening_purchase_prices'],
+            );
+            _openingMainCapital = _readAmount(
+              projectState?['opening_main_capital'],
+            );
+
+            _projectStateLoaded = true;
+
+            _recalculateFinancials();
+          },
+
+          onError: (error) {
+            if (isClosed) return;
+
+            _projectStateLoaded = true;
+
+            _openingCash = 0;
+            _openingMainCapital = 0;
+            _openingCollected = 0;
+            _openingPurchasePrices = 0;
+
+            _recalculateFinancials();
+          },
+        );
+  }
+
   void _listenToPartners() {
     _partnerSubscription =
-        TaqseetFirestoreServices.recordsStream(type: 'partner').listen(
-          (snapshot) {
+        TaqseetFirestoreServices.localRecordsStream(type: 'partner').listen(
+          (records) {
+            if (isClosed) return;
+
             double totalMainCapital = 0;
 
-            for (final document in snapshot.docs) {
-              totalMainCapital += _readAmount(document.data()['mainCapital']);
+            for (final data in records) {
+              totalMainCapital += _readAmount(data['mainCapital']);
             }
 
             _mainCapital = totalMainCapital;
@@ -230,12 +338,16 @@ class HomeCubit extends Cubit<HomeState> {
             _handleStreamError();
           },
         );
+
+    unawaited(_syncTypeFromCloud('partner'));
   }
 
   void _listenToCustomers() {
     _customerSubscription =
-        TaqseetFirestoreServices.recordsStream(type: 'customer').listen(
-          (snapshot) {
+        TaqseetFirestoreServices.localRecordsStream(type: 'customer').listen(
+          (records) {
+            if (isClosed) return;
+
             double totalCollected = 0;
             double totalPurchasePrices = 0;
             double totalRemaining = 0;
@@ -243,10 +355,10 @@ class HomeCubit extends Cubit<HomeState> {
             final customers = <CustomerModel>[];
             final delinquentCustomers = <CustomerModel>[];
 
-            for (final document in snapshot.docs) {
+            for (final data in records) {
               final customer = CustomerModel.fromMap(
-                document.data(),
-                documentId: document.id,
+                data,
+                documentId: data['id']?.toString() ?? '',
               );
 
               final updatedCustomer = PaymentStatusHelper.updateCustomer(
@@ -286,6 +398,91 @@ class HomeCubit extends Cubit<HomeState> {
             _handleStreamError();
           },
         );
+
+    unawaited(_syncTypeFromCloud('customer'));
+  }
+
+  void _listenToTracker() {
+    _trackerSubscription =
+        TaqseetFirestoreServices.localRecordsStream(type: 'tracker').listen(
+          (records) {
+            if (isClosed) return;
+
+            double totalPayIn = 0;
+            double totalPayOut = 0;
+
+            for (final data in records) {
+              totalPayIn += _readAmount(data['incomeAmount']);
+              totalPayOut += _readAmount(data['expenseAmount']);
+            }
+
+            _totalPayIn = totalPayIn;
+            _totalPayOut = totalPayOut;
+            _trackerBalance = _totalPayIn - _totalPayOut;
+
+            _trackerLoaded = true;
+
+            _recalculateFinancials();
+          },
+          onError: (error) {
+            _handleStreamError();
+          },
+        );
+
+    unawaited(_syncTypeFromCloud('tracker'));
+  }
+
+  void _listenToGroups() {
+    _groupsSubscription =
+        TaqseetFirestoreServices.localRecordsStream(type: 'group').listen(
+          (records) {
+            if (isClosed) return;
+
+            _savedGroups = [];
+
+            for (final data in records) {
+              final id = data['id']?.toString() ?? '';
+
+              if (id.isEmpty) continue;
+
+              // استبعاد Other المحفوظ من الجروبات العادية.
+              if (_isOtherGroupRecord(id, data)) continue;
+
+              _savedGroups.add(GroupModel.fromMap(data, id: id));
+            }
+
+            _groupsLoaded = true;
+
+            _recalculateGroups();
+          },
+          onError: (error) {
+            _handleStreamError();
+          },
+        );
+
+    unawaited(_syncTypeFromCloud('group'));
+  }
+
+  bool _isOtherGroupRecord(String id, Map<String, dynamic> data) {
+    final normalizedId = id.trim().toLowerCase();
+    final title = data['groupTitle']?.toString().trim().toLowerCase();
+
+    return normalizedId == 'system_other_group' ||
+        normalizedId == '__other__' ||
+        data['isSystemGroup'] == true ||
+        title == 'other' ||
+        title == 'أخرى' ||
+        title == 'اخرى';
+  }
+
+  Future<void> _syncTypeFromCloud(String type) async {
+    if (isClosed) return;
+
+    try {
+      await TaqseetFirestoreServices.syncFromCloud(type: type);
+    } catch (error) {
+      // Keep local data available when offline.
+    }
   }
 
   void _calculateDailyCollections() {
@@ -359,58 +556,6 @@ class HomeCubit extends Cubit<HomeState> {
     _todayCustomersCount = customerIds[todayKey]?.length ?? 0;
   }
 
-  void _listenToTracker() {
-    _trackerSubscription =
-        TaqseetFirestoreServices.recordsStream(type: 'tracker').listen(
-          (snapshot) {
-            double totalPayIn = 0;
-            double totalPayOut = 0;
-
-            for (final document in snapshot.docs) {
-              final data = document.data();
-
-              totalPayIn += _readAmount(data['incomeAmount']);
-              totalPayOut += _readAmount(data['expenseAmount']);
-            }
-
-            _totalPayIn = totalPayIn;
-            _totalPayOut = totalPayOut;
-            _trackerBalance = _totalPayIn - _totalPayOut;
-
-            _trackerLoaded = true;
-
-            _recalculateFinancials();
-          },
-          onError: (error) {
-            _handleStreamError();
-          },
-        );
-  }
-
-  void _listenToGroups() {
-    _groupsSubscription = TaqseetFirestoreServices.recordsStream(type: 'group')
-        .listen(
-          (snapshot) {
-            _savedGroups = [];
-
-            for (final document in snapshot.docs) {
-              if (document.id == _otherGroupId) continue;
-
-              _savedGroups.add(
-                GroupModel.fromMap(document.data(), id: document.id),
-              );
-            }
-
-            _groupsLoaded = true;
-
-            _recalculateGroups();
-          },
-          onError: (error) {
-            _handleStreamError();
-          },
-        );
-  }
-
   bool _belongsToGroup(CustomerModel customer, GroupModel group) {
     return customer.groupId == group.id ||
         (customer.groupId.isEmpty &&
@@ -478,30 +623,76 @@ class HomeCubit extends Cubit<HomeState> {
     double totalTarget = 0;
     double totalCollection = 0;
 
-    for (final group in _savedGroups) {
-      final groupCustomers = <CustomerModel>[];
+    // الاحتفاظ بجروب واحد فقط لكل groupTitle متطابق.
+    final uniqueGroups = <GroupModel>[];
 
-      for (final customer in _customers) {
-        if (_belongsToGroup(customer, group)) {
-          groupCustomers.add(customer);
+    final groupByTitle = <String, GroupModel>{};
+
+    // ربط IDs المجموعات المكررة بالـ ID الأساسي.
+    final canonicalIdByOriginalId = <String, String>{};
+
+    for (final group in _savedGroups) {
+      final title = group.groupTitle;
+
+      if (title.trim().isEmpty) {
+        uniqueGroups.add(group);
+        canonicalIdByOriginalId[group.id] = group.id;
+        continue;
+      }
+
+      final existingGroup = groupByTitle[title];
+
+      if (existingGroup != null) {
+        canonicalIdByOriginalId[group.id] = existingGroup.id;
+        continue;
+      }
+
+      groupByTitle[title] = group;
+      uniqueGroups.add(group);
+      canonicalIdByOriginalId[group.id] = group.id;
+    }
+
+    // تجميع العملاء حسب الجروب الأساسي.
+    final customersByGroupId = <String, List<CustomerModel>>{};
+
+    final otherCustomers = <CustomerModel>[];
+
+    for (final customer in _customers) {
+      final customerGroupId = customer.groupId;
+
+      String? targetGroupId;
+
+      if (customerGroupId.isNotEmpty) {
+        // الأولوية للـ ID، مع تحويل ID المكرر إلى الأساسي.
+        targetGroupId = canonicalIdByOriginalId[customerGroupId];
+      } else {
+        // لو مفيش ID نستخدم اسم الجروب فقط.
+        for (final group in uniqueGroups) {
+          if (customer.groupName == group.groupTitle) {
+            targetGroupId = group.id;
+            break;
+          }
         }
       }
+
+      if (targetGroupId != null) {
+        customersByGroupId.putIfAbsent(targetGroupId, () => <CustomerModel>[]);
+
+        customersByGroupId[targetGroupId]!.add(customer);
+      } else {
+        otherCustomers.add(customer);
+      }
+    }
+
+    // حساب الجروبات العادية مرة واحدة لكل اسم.
+    for (final group in uniqueGroups) {
+      final groupCustomers = customersByGroupId[group.id] ?? <CustomerModel>[];
 
       final stats = _calculateMonthlyStats(groupCustomers, currentMonthKey);
 
       totalTarget += stats['target'] ?? 0;
       totalCollection += stats['collection'] ?? 0;
     }
-
-    final otherCustomers = <CustomerModel>[];
-
-    for (final customer in _customers) {
-      if (!_belongsToAnySavedGroup(customer)) {
-        otherCustomers.add(customer);
-      }
-    }
-
-    int groupsCount = _savedGroups.length;
 
     if (otherCustomers.isNotEmpty) {
       final otherStats = _calculateMonthlyStats(
@@ -511,11 +702,10 @@ class HomeCubit extends Cubit<HomeState> {
 
       totalTarget += otherStats['target'] ?? 0;
       totalCollection += otherStats['collection'] ?? 0;
-
-      groupsCount++;
     }
 
-    _groupsCount = groupsCount;
+    _groupsCount = uniqueGroups.length + (otherCustomers.isNotEmpty ? 1 : 0);
+
     _monthTarget = totalTarget;
     _monthCollection = totalCollection;
 
@@ -527,7 +717,37 @@ class HomeCubit extends Cubit<HomeState> {
   }
 
   void _recalculateFinancials() {
-    _cash = _mainCapital + _totalCollected - _totalPurchasePrices;
+    if (!_projectStateLoaded) return;
+
+    final newCollected = _totalCollected - _openingCollected;
+
+    final newPurchasePrices = _totalPurchasePrices - _openingPurchasePrices;
+
+    final capitalChanges = _mainCapital - _openingMainCapital;
+
+    _cash =
+        _openingCash +
+        capitalChanges +
+        newCollected -
+        newPurchasePrices +
+        _trackerBalance;
+
+    debugPrint('========== HOME CAPITAL DEBUG ==========');
+    debugPrint('Opening Cash: $_openingCash');
+    debugPrint('Opening Main Capital: $_openingMainCapital');
+    debugPrint('Current Main Capital: $_mainCapital');
+    debugPrint('Capital Changes: $capitalChanges');
+    debugPrint('Opening Collected: $_openingCollected');
+    debugPrint('Current Collected: $_totalCollected');
+    debugPrint('New Collected: $newCollected');
+    debugPrint('Opening Purchase Prices: $_openingPurchasePrices');
+    debugPrint('Current Purchase Prices: $_totalPurchasePrices');
+    debugPrint('New Purchase Prices: $newPurchasePrices');
+    debugPrint('Tracker Balance: $_trackerBalance');
+    debugPrint('Calculated Cash: $_cash');
+    debugPrint('Out Money: $_outMoney');
+    debugPrint('Calculated Home New Capital: ${_outMoney + _cash}');
+    debugPrint('========================================');
 
     _emitHomeSuccess();
   }
@@ -537,14 +757,21 @@ class HomeCubit extends Cubit<HomeState> {
 
     if (isClosed || currentUser == null) return;
 
-    if (!_partnersLoaded ||
+    if (!_projectStateLoaded ||
+        !_partnersLoaded ||
         !_customersLoaded ||
         !_trackerLoaded ||
         !_groupsLoaded) {
       return;
     }
 
-    final newCapital = _outMoney + _cash + _trackerBalance;
+    final newCapital = _outMoney + _cash;
+
+    debugPrint('========== HOME SUCCESS DEBUG ==========');
+    debugPrint('Out Money: $_outMoney');
+    debugPrint('Cash: $_cash');
+    debugPrint('New Capital: $newCapital');
+    debugPrint('========================================');
 
     emit(
       HomeSuccess(
@@ -588,6 +815,7 @@ class HomeCubit extends Cubit<HomeState> {
     await _customerSubscription?.cancel();
     await _trackerSubscription?.cancel();
     await _groupsSubscription?.cancel();
+    await _projectStateSubscription?.cancel();
 
     return super.close();
   }

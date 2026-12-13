@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
+import 'package:smart_installment_management/core/utils/extensions/extensions.dart';
 import 'package:smart_installment_management/features/main_layout/tracker/data/model/income_expense_model.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
@@ -11,30 +12,36 @@ class TrackerTransactionCard extends StatelessWidget {
   final IncomeExpenseModel record;
   final VoidCallback onDelete;
   final VoidCallback onEdit;
+  final bool showPhoneNumber;
 
   const TrackerTransactionCard({
     super.key,
     required this.record,
     required this.onDelete,
     required this.onEdit,
+    this.showPhoneNumber = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final currency = context.currencySymbol;
 
-    final incomeColor =
-    isDark ? ColorManager.darkAccentGreen1 : ColorManager.green;
-    final expenseColor =
-    isDark ? ColorManager.redErrorDark : ColorManager.red;
+    final incomeColor = isDark
+        ? ColorManager.darkAccentGreen1
+        : ColorManager.green;
+    final expenseColor = isDark ? ColorManager.redErrorDark : ColorManager.red;
     final cardColor = isDark ? ColorManager.darkSurface : ColorManager.white;
-    final borderColor =
-    isDark ? ColorManager.darkSurfaceVariant : ColorManager.blueLightTint;
-    final iconBackground =
-    isDark ? ColorManager.darkSurfaceVariant : ColorManager.blueSoftBackground;
+    final borderColor = isDark
+        ? ColorManager.darkSurfaceVariant
+        : ColorManager.blueLightTint;
+    final iconBackground = isDark
+        ? ColorManager.darkSurfaceVariant
+        : ColorManager.blueSoftBackground;
 
-    final hasPhone = record.phoneNumber?.trim().isNotEmpty == true;
+    final hasPhone =
+        showPhoneNumber && record.phoneNumber?.trim().isNotEmpty == true;
     final hasImage = record.imageUrl?.trim().isNotEmpty == true;
 
     return Container(
@@ -50,20 +57,13 @@ class TrackerTransactionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              CircleAvatar(
+              _TransactionAvatar(
+                imagePath: record.imageUrl,
                 radius: 22.r,
                 backgroundColor: iconBackground,
-                backgroundImage:
-                hasImage ? NetworkImage(record.imageUrl!) : null,
-                child: !hasImage
-                    ? Icon(
-                  Icons.person_outline_rounded,
-                  color: isDark
-                      ? ColorManager.darkAccentGreen
-                      : ColorManager.primaryColor,
-                  size: 21.r,
-                )
-                    : null,
+                iconColor: isDark
+                    ? ColorManager.darkAccentGreen
+                    : ColorManager.primaryColor,
               ),
               SizedBox(width: 11.w),
               Expanded(
@@ -144,7 +144,8 @@ class TrackerTransactionCard extends StatelessWidget {
               if (record.incomeAmount > 0)
                 Expanded(
                   child: _AmountInfo(
-                    amount: '+\$${record.incomeAmount.toStringAsFixed(2)}',
+                    amount:
+                        '+${record.incomeAmount.toStringAsFixed(2)} $currency',
                     date: record.incomeDate,
                     color: incomeColor,
                     icon: Icons.north_east_rounded,
@@ -155,7 +156,8 @@ class TrackerTransactionCard extends StatelessWidget {
               if (record.expenseAmount > 0)
                 Expanded(
                   child: _AmountInfo(
-                    amount: '-\$${record.expenseAmount.toStringAsFixed(2)}',
+                    amount:
+                        '-${record.expenseAmount.toStringAsFixed(2)} $currency',
                     date: record.expenseDate,
                     color: expenseColor,
                     icon: Icons.south_west_rounded,
@@ -190,9 +192,9 @@ class TrackerTransactionCard extends StatelessWidget {
                       record.reason!,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontSize: 12.sp,
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(fontSize: 12.sp),
                     ),
                   ),
                 ],
@@ -237,12 +239,15 @@ class _AmountInfo extends StatelessWidget {
           children: [
             Icon(icon, color: color, size: 14.r),
             SizedBox(width: 4.w),
-            Text(
-              amount,
-              style: GoogleFonts.inter(
-                fontSize: 14.sp,
-                fontWeight: FontWeight.bold,
-                color: color,
+            Flexible(
+              child: Text(
+                amount,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
               ),
             ),
           ],
@@ -251,12 +256,117 @@ class _AmountInfo extends StatelessWidget {
           SizedBox(height: 4.h),
           Text(
             DateFormat('dd/MM/yyyy').format(date!),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontSize: 10.sp,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontSize: 10.sp),
           ),
         ],
       ],
+    );
+  }
+}
+class _TransactionAvatar extends StatefulWidget {
+  final String? imagePath;
+  final double radius;
+  final Color backgroundColor;
+  final Color iconColor;
+
+  const _TransactionAvatar({
+    required this.imagePath,
+    required this.radius,
+    required this.backgroundColor,
+    required this.iconColor,
+  });
+
+  @override
+  State<_TransactionAvatar> createState() => _TransactionAvatarState();
+}
+
+class _TransactionAvatarState extends State<_TransactionAvatar> {
+  String? _cachedImagePath;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadImage();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TransactionAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.imagePath != widget.imagePath) {
+      _cachedImagePath = null;
+      _loadImage();
+    }
+  }
+
+  Future<void> _loadImage() async {
+    final imagePath = widget.imagePath?.trim() ?? '';
+
+    if (imagePath.isEmpty) return;
+
+    if (LocalImageService.isLocalImage(imagePath)) {
+      if (LocalImageService.isImageFileAvailable(imagePath)) {
+        if (mounted) {
+          setState(() {
+            _cachedImagePath = imagePath;
+          });
+        }
+      }
+      return;
+    }
+
+    final savedPath = await LocalImageService.downloadAndSaveImage(
+      imagePath,
+    );
+
+    if (!mounted || savedPath == null) return;
+
+    setState(() {
+      _cachedImagePath = savedPath;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final imagePath = _cachedImagePath ?? widget.imagePath?.trim() ?? '';
+
+    ImageProvider<Object>? imageProvider;
+
+    if (imagePath.isNotEmpty) {
+      imageProvider = LocalImageService.getImageProvider(imagePath);
+    }
+
+    return Container(
+      width: widget.radius * 2,
+      height: widget.radius * 2,
+      decoration: BoxDecoration(
+        color: widget.backgroundColor,
+        shape: BoxShape.circle,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: imageProvider == null
+          ? _buildPlaceholder()
+          : Image(
+        image: imageProvider,
+        fit: BoxFit.cover,
+        width: widget.radius * 2,
+        height: widget.radius * 2,
+        errorBuilder: (context, error, stackTrace) {
+          return _buildPlaceholder();
+        },
+      ),
+    );
+  }
+
+  Widget _buildPlaceholder() {
+    return Center(
+      child: Icon(
+        Icons.person_outline_rounded,
+        color: widget.iconColor,
+        size: widget.radius,
+      ),
     );
   }
 }

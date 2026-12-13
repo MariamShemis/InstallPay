@@ -561,7 +561,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get group => 'Group';
 
   @override
-  String get selectGroup => 'Select Group';
+  String get selectGroup => 'Please select a group.';
 
   @override
   String get customerName => 'Customer Name';
@@ -1358,6 +1358,143 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noOverdueCustomers => 'No overdue customers';
+
+  @override
+  String get editCustomer => 'Edit Customer';
+
+  @override
+  String get customerAddedSuccessfully => 'Customer added successfully';
+
+  @override
+  String get validInstallmentAmount => 'Please enter a valid installment amount.';
+
+  @override
+  String get selectFirstInstallmentDate => 'Please select the first installment date.';
+
+  @override
+  String get upToDate => 'Up to Date';
+
+  @override
+  String get personalWallet => 'Personal Wallet';
+
+  @override
+  String get addWalletEntry => 'Add Wallet Entry';
+
+  @override
+  String get editWalletEntry => 'Edit Wallet Entry';
+
+  @override
+  String get walletHistory => 'Wallet History';
+
+  @override
+  String walletRecords(Object count) {
+    return 'Wallet Records: $count';
+  }
+
+  @override
+  String get noWalletRecords => 'No wallet records found';
+
+  @override
+  String get deleteWalletEntry => 'Delete Entry';
+
+  @override
+  String get confirmDeleteWalletEntry => 'Are you sure you want to delete this wallet entry?';
+
+  @override
+  String get saveWalletEntry => 'Save Entry';
+
+  @override
+  String get walletError => 'Could not save wallet entry';
+
+  @override
+  String get wallet => 'wallet';
+
+  @override
+  String get deleteAllRecords => 'Delete All Records';
+
+  @override
+  String get confirmDeleteAllRecords => 'Are you sure you want to delete all records?';
+
+  @override
+  String get deleteAllRecordsError => 'Failed to delete all records.';
+
+  @override
+  String get phoneNumberCopied => 'Phone number copied';
+
+  @override
+  String get totalMainCapital => 'Total Main Capital';
+
+  @override
+  String get partnersCount => 'Partners Count';
+
+  @override
+  String get bulkInstallmentPayment => 'Bulk Installment Payment';
+
+  @override
+  String get bulkPaymentInstructions => 'Select customers and enter the payment amount';
+
+  @override
+  String get bulkEligibleCustomers => 'Eligible Customers';
+
+  @override
+  String get bulkNoDueInstallments => 'No installments are due during the selected period';
+
+  @override
+  String get installmentDueDate => 'Due Date';
+
+  @override
+  String get paymentAmount => 'Payment Amount';
+
+  @override
+  String get maximumAmount => 'Maximum Amount';
+
+  @override
+  String get selectedCustomersCount => 'Selected Customers';
+
+  @override
+  String get totalPayment => 'Total Payment';
+
+  @override
+  String get confirmPayment => 'Confirm Payment';
+
+  @override
+  String get bulkProcessingPayments => 'Processing Payments';
+
+  @override
+  String get successfulOperations => 'Successful Payments';
+
+  @override
+  String get failedOperations => 'Failed Payments';
+
+  @override
+  String get bulkPaymentsCompleted => 'Payment Process Completed';
+
+  @override
+  String get totalAmountPaid => 'Total Amount Paid';
+
+  @override
+  String get bulkFailedCustomers => 'Customers with Failed Payments';
+
+  @override
+  String get backToGroup => 'Back to Group';
+
+  @override
+  String get currentWeek => 'Current Week';
+
+  @override
+  String get currentMonth => 'Current Month';
+
+  @override
+  String get bulkPayDueCustomers => 'Pay Due Installments';
+
+  @override
+  String get bulkSelectAtLeastOne => 'Please select at least one customer.';
+
+  @override
+  String get bulkInvalidAmounts => 'One or more payment amounts are invalid.';
+
+  @override
+  String get ofLabel => 'of';
 
   @override
   String get edit => 'Edit';

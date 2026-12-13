@@ -1,7 +1,9 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/utils/extensions/extensions.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
 class TrackerFinancialSummaryCard extends StatelessWidget {
@@ -20,32 +22,29 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final currency = context.currencySymbol;
 
-    final primaryColor = isDark
-        ? ColorManager.darkAccentGreen
-        : ColorManager.green;
+    final primaryColor =
+    isDark ? ColorManager.darkAccentGreen : ColorManager.green;
 
-    final expenseColor = isDark ? ColorManager.redErrorDark : ColorManager.red;
+    final expenseColor =
+    isDark ? ColorManager.redErrorDark : ColorManager.red;
 
-    final incomeBackground = isDark
-        ? ColorManager.darkGreenContainer
-        : ColorManager.greenOpacity10;
+    final incomeBackground =
+    isDark ? ColorManager.darkGreenContainer : ColorManager.greenOpacity10;
 
-    final expenseBackground = isDark
-        ? ColorManager.darkRedContainer
-        : ColorManager.redLight;
+    final expenseBackground =
+    isDark ? ColorManager.darkRedContainer : ColorManager.redLight;
 
     final netColor = netBalance >= 0 ? primaryColor : expenseColor;
 
-    final netBackground = netBalance >= 0
-        ? incomeBackground
-        : expenseBackground;
+    final netBackground =
+    netBalance >= 0 ? incomeBackground : expenseBackground;
 
     final cardColor = isDark ? ColorManager.darkSurface : ColorManager.white;
 
-    final borderColor = isDark
-        ? ColorManager.darkSurfaceVariant
-        : ColorManager.blueLightTint;
+    final borderColor =
+    isDark ? ColorManager.darkSurfaceVariant : ColorManager.blueLightTint;
 
     return Container(
       width: double.infinity,
@@ -91,16 +90,16 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
                   style: GoogleFonts.inter(
                     fontSize: 14.sp,
                     fontWeight: FontWeight.bold,
-                    color: isDark ? ColorManager.white : ColorManager.navyText,
+                    color:
+                    isDark ? ColorManager.white : ColorManager.navyText,
                   ),
                 ),
               ),
               Icon(
                 Icons.info_outline_rounded,
                 size: 19.r,
-                color: isDark
-                    ? ColorManager.darkSlateText
-                    : ColorManager.greyText,
+                color:
+                isDark ? ColorManager.darkSlateText : ColorManager.greyText,
               ),
             ],
           ),
@@ -110,7 +109,7 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
               Expanded(
                 child: _SummaryItem(
                   title: l10n.incomes,
-                  value: '\$${totalIncome.toStringAsFixed(2)}',
+                  value: '${totalIncome.toStringAsFixed(2)} $currency',
                   color: primaryColor,
                   backgroundColor: incomeBackground,
                   icon: Icons.north_east_rounded,
@@ -121,7 +120,7 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
               Expanded(
                 child: _SummaryItem(
                   title: l10n.expenses,
-                  value: '\$${totalExpenses.toStringAsFixed(2)}',
+                  value: '${totalExpenses.toStringAsFixed(2)} $currency',
                   color: expenseColor,
                   backgroundColor: expenseBackground,
                   icon: Icons.south_west_rounded,
@@ -137,7 +136,10 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: netBackground,
               borderRadius: BorderRadius.circular(14.r),
-              border: Border.all(color: netColor.withOpacity(0.25), width: 1.w),
+              border: Border.all(
+                color: netColor.withOpacity(0.25),
+                width: 1.w,
+              ),
             ),
             child: Row(
               children: [
@@ -171,7 +173,7 @@ class TrackerFinancialSummaryCard extends StatelessWidget {
                       ),
                       SizedBox(height: 2.h),
                       Text(
-                        '${netBalance >= 0 ? '+' : ''}\$${netBalance.toStringAsFixed(2)}',
+                        '${netBalance >= 0 ? '+' : ''} ${netBalance.toStringAsFixed(2)} $currency',
                         style: GoogleFonts.inter(
                           fontSize: 16.sp,
                           fontWeight: FontWeight.bold,
@@ -227,9 +229,8 @@ class _SummaryItem extends StatelessWidget {
                   style: GoogleFonts.inter(
                     fontSize: 12.sp,
                     fontWeight: FontWeight.w600,
-                    color: isDark
-                        ? ColorManager.darkMutedText
-                        : ColorManager.greyDark,
+                    color:
+                    isDark ? ColorManager.darkMutedText : ColorManager.greyDark,
                   ),
                 ),
               ),
@@ -247,6 +248,8 @@ class _SummaryItem extends StatelessWidget {
           SizedBox(height: 7.h),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.inter(
               fontSize: 16.sp,
               fontWeight: FontWeight.bold,

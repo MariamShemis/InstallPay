@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/utils/helper/saturday_calendar_localizations.dart';
 import 'package:smart_installment_management/l10n/app_localizations.dart';
 
 class EditPaymentDialog extends StatefulWidget {
@@ -149,32 +150,39 @@ class _EditPaymentDialogState extends State<EditPaymentDialog> {
                   final pickedDate = await showDatePicker(
                     context: context,
                     initialDate: _selectedDate,
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime(2100),
+                    firstDate: DateTime(1980, 1, 1),
+                    lastDate: DateTime(2100, 12, 31),
+                    locale: Localizations.localeOf(context),
+
                     builder: (pickerContext, child) {
-                      return Theme(
-                        data: widget.isDark
-                            ? ThemeData.dark().copyWith(
-                                colorScheme: ColorScheme.dark(
-                                  primary: ColorManager.darkAccentGreen,
-                                  onPrimary: ColorManager.white,
-                                  surface: ColorManager.darkSurface,
-                                  onSurface: ColorManager.white,
+                      return Localizations.override(
+                        context: pickerContext,
+                        delegates: const [
+                          SaturdayMaterialLocalizationsDelegate(),
+                        ],
+                        child: Theme(
+                          data: widget.isDark
+                              ? ThemeData.dark().copyWith(
+                                  colorScheme: ColorScheme.dark(
+                                    primary: ColorManager.darkAccentGreen,
+                                    onPrimary: ColorManager.white,
+                                    surface: ColorManager.darkSurface,
+                                    onSurface: ColorManager.white,
+                                  ),
+                                )
+                              : ThemeData.light().copyWith(
+                                  colorScheme: const ColorScheme.light(
+                                    primary: ColorManager.primaryColor,
+                                    onPrimary: ColorManager.white,
+                                    surface: ColorManager.white,
+                                    onSurface: ColorManager.black,
+                                  ),
                                 ),
-                              )
-                            : ThemeData.light().copyWith(
-                                colorScheme: const ColorScheme.light(
-                                  primary: ColorManager.primaryColor,
-                                  onPrimary: ColorManager.white,
-                                  surface: ColorManager.white,
-                                  onSurface: ColorManager.black,
-                                ),
-                              ),
-                        child: child!,
+                          child: child!,
+                        ),
                       );
                     },
                   );
-
                   if (pickedDate != null && mounted) {
                     setState(() {
                       _selectedDate = pickedDate;

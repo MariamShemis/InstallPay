@@ -13,6 +13,7 @@ class CustomerModel {
   final String groupId;
   final String groupName;
   final String imageUrl;
+  final String localImagePath;
 
   final String contractDate;
   final String contractName;
@@ -50,6 +51,7 @@ class CustomerModel {
     this.groupId = '',
     required this.groupName,
     this.imageUrl = '',
+    this.localImagePath = '',
     required this.contractDate,
     required this.contractName,
     required this.purchasePrice,
@@ -75,11 +77,16 @@ class CustomerModel {
 
   double get totalPaid {
     final collectedDownPayment = isDownPaymentPaid
+        ? (downPaymentPaidAmount > 0
         ? downPaymentPaidAmount
+        : downPayment)
         : 0.0;
 
     return collectedDownPayment + paidValue;
   }
+  // double get totalPaid {
+  //   return downPaymentPaidAmount + paidValue;
+  // }
 
   double get remainingValue {
     final remaining = sellingPrice - totalPaid;
@@ -110,6 +117,7 @@ class CustomerModel {
       'groupId': groupId,
       'groupName': groupName,
       'imageUrl': imageUrl,
+      'localImagePath': localImagePath,
       'contractDate': contractDate,
       'contractName': contractName,
       'purchasePrice': purchasePrice,
@@ -178,6 +186,7 @@ class CustomerModel {
       groupId: map['groupId']?.toString() ?? '',
       groupName: map['groupName']?.toString() ?? 'Other',
       imageUrl: map['imageUrl']?.toString() ?? '',
+      localImagePath: map['localImagePath']?.toString() ?? '',
       contractDate: map['contractDate']?.toString() ?? '',
       contractName: map['contractName']?.toString() ?? '',
       purchasePrice: (map['purchasePrice'] as num?)?.toDouble() ?? 0,
@@ -237,6 +246,7 @@ class CustomerModel {
     bool? isArchived,
     DateTime? archivedAt,
     String? archiveReason,
+    String? localImagePath,
     bool clearArchivedAt = false,
   }) {
     final updatedPhone1 = phoneNumber1 ?? customerPhone ?? this.phoneNumber1;
@@ -253,6 +263,7 @@ class CustomerModel {
       groupId: groupId ?? this.groupId,
       groupName: groupName ?? this.groupName,
       imageUrl: imageUrl ?? this.imageUrl,
+      localImagePath: localImagePath ?? this.localImagePath,
       contractDate: contractDate ?? this.contractDate,
       contractName: contractName ?? this.contractName,
       purchasePrice: purchasePrice ?? this.purchasePrice,

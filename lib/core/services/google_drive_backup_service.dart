@@ -1,8 +1,10 @@
+
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis_auth/googleapis_auth.dart' as auth;
@@ -23,7 +25,6 @@ class GoogleDriveBackupService {
 
   static bool _isAutoBackupRunning = false;
 
-  // Keep the Drive account in memory after the user signs in manually.
   static GoogleSignInAccount? _cachedDriveAccount;
 
   static String get _currentUid {
@@ -38,14 +39,32 @@ class GoogleDriveBackupService {
 
   static String get _fileName => 'install_pay_backup.json';
 
-  static String get _fileIdKey => 'install_pay_backup_file_id_$_currentUid';
+  static String get _selectedDriveEmailKey =>
+      'drive_selected_email_$_currentUid';
 
-  static String get _backupDateKey => 'install_pay_backup_date_$_currentUid';
+  static String get _selectedBackupTypeKey =>
+      '$_backupTypeKey$_currentUid';
 
-  static String get _selectedBackupTypeKey => '$_backupTypeKey$_currentUid';
+  static String _accountKey(String key, String email) {
+    final normalizedEmail = email.trim().toLowerCase();
+    final encodedEmail = base64Url.encode(
+      utf8.encode(normalizedEmail),
+    );
 
-  static String get _lastAutoAttemptKey =>
-      'drive_last_auto_attempt_$_currentUid';
+    return '${key}_${_currentUid}_$encodedEmail';
+  }
+
+  static String _fileIdKey(String email) {
+    return _accountKey('install_pay_backup_file_id', email);
+  }
+
+  static String _backupDateKey(String email) {
+    return _accountKey('install_pay_backup_date', email);
+  }
+
+  static String _lastAutoAttemptKey(String email) {
+    return _accountKey('drive_last_auto_attempt', email);
+  }
 
   static Future<void> setBackupType(String type) async {
     final preferences = await SharedPreferences.getInstance();
@@ -65,44 +84,105 @@ class GoogleDriveBackupService {
     return selectedType == null || selectedType == 'drive';
   }
 
-  // Interactive authentication.
-  // This method runs only when the user requests a manual backup or restore.
-  static Future<({drive.DriveApi api, auth.AuthClient client})>
-  _getDriveApiForManualAction() async {
+  static Future<void> _initializeGoogleSignIn() async {
     await GoogleSignInServices.initialize();
+  }
 
-    GoogleSignInAccount account;
-
-    if (_cachedDriveAccount != null) {
-      account = _cachedDriveAccount!;
-    } else {
-      account = await GoogleSignIn.instance.authenticate();
-      _cachedDriveAccount = account;
+  static Future<String?> getSelectedDriveEmail() async {
+    if (FirebaseAuth.instance.currentUser == null) {
+      return null;
     }
 
-    var authorization = await account.authorizationClient
-        .authorizationForScopes(_scopes);
+    final preferences = await SharedPreferences.getInstance();
 
-    if (authorization == null) {
-      authorization = await account.authorizationClient.authorizeScopes(
-        _scopes,
-      );
+    final email = preferences.getString(_selectedDriveEmailKey);
+
+    if (email == null || email.trim().isEmpty) {
+      return null;
     }
 
-    _cachedDriveAccount = account;
+    return email;
+  }
+
+  static Future<void> _saveSelectedDriveEmail(String email) async {
+    final preferences = await SharedPreferences.getInstance();
+
+    await preferences.setString(
+      _selectedDriveEmailKey,
+      email.trim().toLowerCase(),
+    );
+  }
+
+  // اختيار حساب Google يدويًا.
+  // لا يغيّر حساب Firebase المستخدم في التطبيق.
+  static Future<GoogleSignInAccount> _chooseDriveAccount() async {
+    await _initializeGoogleSignIn();
+
+    final account = await GoogleSignIn.instance.authenticate();
+
+    return account;
+  }
+
+  // إنشاء جلسة Drive يدوية للنسخ أو الاستعادة.
+  static Future<({
+  drive.DriveApi api,
+  auth.AuthClient client,
+  String email,
+  })> _getDriveApiForManualAction({
+    required bool saveSelectedAccount,
+  }) async {
+    final account = await _chooseDriveAccount();
+
+    final authorization = await account.authorizationClient
+        .authorizationForScopes(_scopes) ??
+        await account.authorizationClient.authorizeScopes(_scopes);
 
     final client = authorization.authClient(scopes: _scopes);
 
-    return (api: drive.DriveApi(client), client: client);
+    _cachedDriveAccount = account;
+
+    if (saveSelectedAccount) {
+      await _saveSelectedDriveEmail(account.email);
+    }
+
+    return (
+    api: drive.DriveApi(client),
+    client: client,
+    email: account.email,
+    );
   }
 
-  // No Google sign-in UI is allowed in this method.
-  // It uses only an account already authenticated manually in this app session.
-  static Future<({drive.DriveApi api, auth.AuthClient client})?>
-  _getDriveApiSilently() async {
-    final account = _cachedDriveAccount;
+  // إنشاء جلسة Drive تلقائية دون طلب صلاحيات جديدة.
+  // لا يسمح باستخدام Gmail مختلف عن البريد المحفوظ.
+  static Future<({
+  drive.DriveApi api,
+  auth.AuthClient client,
+  String email,
+  })?> _getDriveApiSilently(String savedEmail) async {
+    final normalizedSavedEmail = savedEmail.trim().toLowerCase();
+
+    if (normalizedSavedEmail.isEmpty) {
+      return null;
+    }
+
+    await _initializeGoogleSignIn();
+
+    GoogleSignInAccount? account = _cachedDriveAccount;
+
+    if (account == null ||
+        account.email.trim().toLowerCase() != normalizedSavedEmail) {
+      account = await GoogleSignIn.instance
+          .attemptLightweightAuthentication();
+    }
 
     if (account == null) {
+      return null;
+    }
+
+    final normalizedCurrentEmail = account.email.trim().toLowerCase();
+
+    if (normalizedCurrentEmail != normalizedSavedEmail) {
+      _cachedDriveAccount = null;
       return null;
     }
 
@@ -113,15 +193,26 @@ class GoogleDriveBackupService {
       return null;
     }
 
+    _cachedDriveAccount = account;
+
     final client = authorization.authClient(scopes: _scopes);
 
-    return (api: drive.DriveApi(client), client: client);
+    return (
+    api: drive.DriveApi(client),
+    client: client,
+    email: normalizedCurrentEmail,
+    );
   }
 
-  static Future<drive.File?> _findBackupFile(drive.DriveApi api) async {
+  static Future<drive.File?> _findBackupFile(
+      drive.DriveApi api,
+      String email,
+      ) async {
     final preferences = await SharedPreferences.getInstance();
 
-    final savedFileId = preferences.getString(_fileIdKey);
+    final fileIdKey = _fileIdKey(email);
+
+    final savedFileId = preferences.getString(fileIdKey);
 
     if (savedFileId != null && savedFileId.isNotEmpty) {
       try {
@@ -131,7 +222,7 @@ class GoogleDriveBackupService {
           return file;
         }
       } catch (_) {
-        await preferences.remove(_fileIdKey);
+        await preferences.remove(fileIdKey);
       }
     }
 
@@ -151,35 +242,38 @@ class GoogleDriveBackupService {
     final file = files.first;
 
     if (file.id != null) {
-      await preferences.setString(_fileIdKey, file.id!);
+      await preferences.setString(fileIdKey, file.id!);
     }
 
     return file;
   }
 
-  // Manual backup.
+  // إنشاء نسخة احتياطية يدوية.
+  // الحساب المختار هنا يصبح حساب النسخ التلقائي.
   static Future<void> saveBackup(String json) async {
-    final session = await _getDriveApiForManualAction();
+    final session = await _getDriveApiForManualAction(
+      saveSelectedAccount: true,
+    );
 
     try {
-      await _saveBackupWithApi(session.api, json);
+      await _saveBackupWithApi(
+        session.api,
+        json,
+        session.email,
+      );
     } finally {
       session.client.close();
     }
   }
 
-  // Automatic backup.
-  // It never starts Google authentication or requests permissions.
-  static Future<bool> autoBackupIfConnected() async {
+  static Future<bool> autoBackupIfConnected({
+    bool force = false,
+  }) async {
     if (_isAutoBackupRunning) {
       return false;
     }
 
     if (FirebaseAuth.instance.currentUser == null) {
-      return false;
-    }
-
-    if (_cachedDriveAccount == null) {
       return false;
     }
 
@@ -192,40 +286,56 @@ class GoogleDriveBackupService {
         return false;
       }
 
+      final savedEmail = await getSelectedDriveEmail();
+
+      if (savedEmail == null || savedEmail.isEmpty) {
+        debugPrint('No selected Google Drive account.');
+        return false;
+      }
+
       final preferences = await SharedPreferences.getInstance();
 
-      final lastAttemptValue = preferences.getString(_lastAutoAttemptKey);
+      // نعتمد على تاريخ آخر نسخة ناجحة، وليس آخر محاولة.
+      final lastBackupValue = preferences.getString(
+        _backupDateKey(savedEmail),
+      );
 
-      if (lastAttemptValue != null) {
-        final lastAttempt = DateTime.tryParse(lastAttemptValue);
+      if (!force && lastBackupValue != null) {
+        final lastBackupDate = DateTime.tryParse(lastBackupValue);
 
-        if (lastAttempt != null &&
-            DateTime.now().difference(lastAttempt) < _autoBackupInterval) {
+        if (lastBackupDate != null &&
+            DateTime.now().difference(lastBackupDate) <
+                _autoBackupInterval) {
           return false;
         }
       }
 
-      await preferences.setString(
-        _lastAutoAttemptKey,
-        DateTime.now().toIso8601String(),
-      );
-
-      final session = await _getDriveApiSilently();
+      final session = await _getDriveApiSilently(savedEmail);
 
       if (session == null) {
+        debugPrint('Unable to establish Google Drive session.');
         return false;
       }
 
       try {
         final backupJson = await BackupDataService.createBackupJson();
 
-        await _saveBackupWithApi(session.api, backupJson);
+        await _saveBackupWithApi(
+          session.api,
+          backupJson,
+          session.email,
+        );
+
+        debugPrint('Google Drive backup uploaded successfully.');
 
         return true;
       } finally {
         session.client.close();
       }
-    } catch (_) {
+    } catch (error, stackTrace) {
+      debugPrint('Automatic Google Drive backup failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+
       return false;
     } finally {
       _isAutoBackupRunning = false;
@@ -233,12 +343,13 @@ class GoogleDriveBackupService {
   }
 
   static Future<void> _saveBackupWithApi(
-    drive.DriveApi api,
-    String json,
-  ) async {
+      drive.DriveApi api,
+      String json,
+      String email,
+      ) async {
     final bytes = Uint8List.fromList(utf8.encode(json));
 
-    final existingFile = await _findBackupFile(api);
+    final existingFile = await _findBackupFile(api, email);
 
     final media = drive.Media(
       Stream<List<int>>.value(bytes),
@@ -256,7 +367,10 @@ class GoogleDriveBackupService {
       );
     } else {
       savedFile = await api.files.create(
-        drive.File(name: _fileName, mimeType: 'application/json'),
+        drive.File(
+          name: _fileName,
+          mimeType: 'application/json',
+        ),
         uploadMedia: media,
       );
     }
@@ -267,42 +381,102 @@ class GoogleDriveBackupService {
 
     final preferences = await SharedPreferences.getInstance();
 
-    await preferences.setString(_fileIdKey, savedFile.id!);
+    await preferences.setString(
+      _fileIdKey(email),
+      savedFile.id!,
+    );
 
     await preferences.setString(
-      _backupDateKey,
+      _backupDateKey(email),
       DateTime.now().toIso8601String(),
     );
   }
 
-  // Manual restore.
-  static Future<String> readBackup() async {
-    final session = await _getDriveApiForManualAction();
+  // استعادة نسخة من الحساب الذي يختاره المستخدم.
+  // اختيار حساب الاستعادة لا يغيّر حساب النسخ التلقائي.
+  static Future<String?> pickBackupFile(BuildContext context) async {
+    final session = await _getDriveApiForManualAction(
+      saveSelectedAccount: false,
+    );
 
     try {
-      final file = await _findBackupFile(session.api);
+      final response = await session.api.files.list(
+        q: "name contains 'install_pay_backup' and trashed = false",
+        spaces: 'drive',
+        pageSize: 100,
+        orderBy: 'modifiedTime desc',
+        $fields: 'files(id,name,modifiedTime,size)',
+      );
 
-      if (file == null || file.id == null) {
-        throw Exception('No Google Drive backup was found.');
+      final files = response.files ?? [];
+
+      if (files.isEmpty) {
+        throw Exception('No Google Drive backup files were found.');
       }
 
-      final response = await session.api.files.get(
-        file.id!,
+      if (!context.mounted) return null;
+
+      final selectedFile = await showDialog<drive.File>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: const Text('Choose backup file'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: files.length,
+                itemBuilder: (context, index) {
+                  final file = files[index];
+
+                  final modifiedDate = file.modifiedTime?.toLocal();
+
+                  return ListTile(
+                    leading: const Icon(Icons.backup_outlined),
+                    title: Text(file.name ?? 'Backup ${index + 1}'),
+                    subtitle: Text(
+                      modifiedDate == null
+                          ? 'Unknown date'
+                          : modifiedDate.toString().split('.').first,
+                    ),
+                    onTap: () {
+                      Navigator.pop(dialogContext, file);
+                    },
+                  );
+                },
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (selectedFile == null || selectedFile.id == null) {
+        return null;
+      }
+
+      final downloadedFile = await session.api.files.get(
+        selectedFile.id!,
         downloadOptions: drive.DownloadOptions.fullMedia,
       );
 
-      if (response is! drive.Media) {
-        throw Exception('Unable to download the backup file.');
+      if (downloadedFile is! drive.Media) {
+        throw Exception('Unable to download the selected backup file.');
       }
 
       final bytes = <int>[];
 
-      await for (final chunk in response.stream) {
+      await for (final chunk in downloadedFile.stream) {
         bytes.addAll(chunk);
       }
 
       if (bytes.isEmpty) {
-        throw Exception('Google Drive backup file is empty.');
+        throw Exception('The selected backup file is empty.');
       }
 
       return utf8.decode(bytes);
@@ -312,9 +486,15 @@ class GoogleDriveBackupService {
   }
 
   static Future<DateTime?> getLastBackupDate() async {
+    final email = await getSelectedDriveEmail();
+
+    if (email == null) {
+      return null;
+    }
+
     final preferences = await SharedPreferences.getInstance();
 
-    final value = preferences.getString(_backupDateKey);
+    final value = preferences.getString(_backupDateKey(email));
 
     if (value == null || value.isEmpty) {
       return null;

@@ -6,7 +6,6 @@ import 'package:smart_installment_management/core/services/local_notification_se
 import 'package:smart_installment_management/features/main_layout/customers/presentation/view/customers_tab.dart';
 import 'package:smart_installment_management/features/main_layout/groups/presentation/view/group_tab.dart';
 import 'package:smart_installment_management/features/main_layout/home/presentation/view/home_tab.dart';
-import 'package:smart_installment_management/features/main_layout/partners/data/cubit/partner_cubit.dart';
 import 'package:smart_installment_management/features/main_layout/partners/presentation/view/partners_tab.dart';
 import 'package:smart_installment_management/features/main_layout/profile/presentation/view/Profile_tab.dart';
 import 'package:smart_installment_management/features/main_layout/tracker/data/cubit/expense/tracker_expense_cubit.dart';
@@ -28,10 +27,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
 
   final List<Widget> _screens = [
     const HomeTab(),
-    BlocProvider(
-      create: (context) => PartnerCubit()..loadPartners(),
-      child: PartnersTab(),
-    ),
+    PartnersTab(),
     const GroupTab(),
     const CustomersTab(),
     MultiBlocProvider(
@@ -54,14 +50,14 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await LocalNotificationService.requestPermission();
 
-      _runAutomaticBackup();
+      //_runAutomaticBackup();
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _runAutomaticBackup();
+      //_runAutomaticBackup();
     }
   }
 

@@ -7,6 +7,8 @@ import 'package:smart_installment_management/core/utils/extensions/extensions.da
 import 'package:smart_installment_management/core/utils/ui_utils.dart';
 import 'package:smart_installment_management/features/group_details/data/cubit/group_details_cubit.dart';
 import 'package:smart_installment_management/features/group_details/data/cubit/group_details_state.dart';
+import 'package:smart_installment_management/features/group_details/data/services/bulk_installment_payment_service.dart';
+import 'package:smart_installment_management/features/group_details/presentation/widgets/bulk_installment_payment_page.dart';
 import 'package:smart_installment_management/features/group_details/presentation/widgets/group_details_customer_card.dart';
 import 'package:smart_installment_management/features/group_details/presentation/widgets/group_details_summary.dart';
 import 'package:smart_installment_management/features/main_layout/customers/data/model/customer_model.dart';
@@ -52,11 +54,25 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
 
   Future<void> _editGroup(GroupModel group) async {
     final l10n = AppLocalizations.of(context)!;
-    final result = await AddGroupBottomSheet.showEdit(context, group);
-    if (!mounted || result != true) return;
-    await _cubit.loadDetails(group.id);
-    if (!mounted) return;
-    UiUtils.showSuccess(context, l10n.groupUpdatedSuccessfully);
+
+    try {
+      final result = await AddGroupBottomSheet.showEdit(context, group);
+
+      if (!mounted || result != true) return;
+
+      await _cubit.loadDetails(group.id);
+
+      if (!mounted) return;
+
+      UiUtils.showSuccess(context, l10n.groupUpdatedSuccessfully);
+    } catch (error, stackTrace) {
+      debugPrint('Open edit group error: $error');
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (!mounted) return;
+
+      UiUtils.showError(context, l10n.operationFailed);
+    }
   }
 
   Future<void> _deleteGroup(GroupModel group) async {
@@ -106,6 +122,79 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
     }
   }
 
+  Future<void> _openBulkPayment(List<CustomerModel> customers) async {
+    final l10n = AppLocalizations.of(context)!;
+
+    final period = await showDialog<BulkPaymentPeriod>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(l10n.bulkInstallmentPayment),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.calendar_view_week_rounded),
+                title: Text(l10n.currentWeek),
+                onTap: () => Navigator.pop(
+                  dialogContext,
+                  BulkPaymentPeriod.currentWeek,
+                ),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.calendar_month_rounded),
+                title: Text(l10n.currentMonth),
+                onTap: () => Navigator.pop(
+                  dialogContext,
+                  BulkPaymentPeriod.currentMonth,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(l10n.cancel),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted || period == null) return;
+
+    final candidates = BulkInstallmentPaymentService.getCandidates(
+      customers: customers,
+      period: period,
+    );
+
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.bulkNoDueInstallments)),
+      );
+      return;
+    }
+
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BulkInstallmentPaymentPage(
+          candidates: candidates,
+          currency: context.currencySymbol,
+          groupName: widget.group.groupTitle,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (result == true) {
+      await _cubit.loadDetails(widget.group.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -122,6 +211,39 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
             icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
             onPressed: () => Navigator.pop(context),
           ),
+          actions: [
+            // زر التعديل في الـ AppBar
+            BlocBuilder<GroupDetailsCubit, GroupDetailsState>(
+              builder: (context, state) {
+                if (state is GroupDetailsLoaded) {
+                  return IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: l10n.edit,
+                    onPressed: () => _editGroup(state.group),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+            // زر الحذف في الـ AppBar
+            BlocBuilder<GroupDetailsCubit, GroupDetailsState>(
+              builder: (context, state) {
+                if (state is GroupDetailsLoaded) {
+                  return IconButton(
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      color: isDark
+                          ? ColorManager.redErrorDark
+                          : ColorManager.red,
+                    ),
+                    tooltip: l10n.delete,
+                    onPressed: () => _deleteGroup(state.group),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ],
         ),
         body: SafeArea(
           child: BlocBuilder<GroupDetailsCubit, GroupDetailsState>(
@@ -220,7 +342,27 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                       ],
                     ),
                     SizedBox(height: 12.h),
-
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46.h,
+                      child: OutlinedButton.icon(
+                        onPressed: customers.isEmpty
+                            ? null
+                            : () => _openBulkPayment(customers),
+                        icon: const Icon(Icons.payments_outlined),
+                        label: Text(l10n.bulkPayDueCustomers),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: theme.colorScheme.primary,
+                          side: BorderSide(
+                            color: theme.colorScheme.primary.withOpacity(0.6),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 12.h),
                     if (customers.isEmpty)
                       Container(
                         padding: REdgeInsets.symmetric(
@@ -261,64 +403,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                           ),
                         ),
                       ),
-                    SizedBox(height: 20.h),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SizedBox(
-                            height: 48.h,
-                            child: FilledButton.icon(
-                              onPressed: () => _editGroup(group),
-                              icon: Icon(Icons.edit_outlined, size: 18.r),
-                              label: Text(l10n.edit),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: theme.colorScheme.primary,
-                                foregroundColor: theme.colorScheme.onPrimary,
-                                shape: const StadiumBorder(),
-                                elevation: 0,
-                              ),
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: 12.w),
-                        Expanded(
-                          child: SizedBox(
-                            height: 48.h,
-                            child: OutlinedButton.icon(
-                              onPressed: () => _deleteGroup(group),
-                              icon: Icon(
-                                Icons.delete_outline_rounded,
-                                size: 18.r,
-                                color: isDark
-                                    ? ColorManager.redErrorDark
-                                    : ColorManager.red,
-                              ),
-                              label: Text(
-                                l10n.delete,
-                                style: TextStyle(
-                                  color: isDark
-                                      ? ColorManager.redErrorDark
-                                      : ColorManager.red,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(
-                                  color: isDark
-                                      ? ColorManager.redErrorDark.withOpacity(
-                                          0.6,
-                                        )
-                                      : ColorManager.red.withOpacity(0.6),
-                                  width: 1.2.w,
-                                ),
-                                shape: const StadiumBorder(),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 20.h),
                   ],
                 ),
               );

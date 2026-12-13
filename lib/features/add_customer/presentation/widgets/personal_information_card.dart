@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smart_installment_management/core/costants/color_manager.dart';
+import 'package:smart_installment_management/core/services/local_image_service.dart';
 import 'package:smart_installment_management/core/widgets/person_image_picker.dart';
 import 'package:smart_installment_management/features/add_customer/presentation/widgets/custom_dropdown_field.dart';
 import 'package:smart_installment_management/features/add_customer/presentation/widgets/customer_add_text_form_field.dart';
@@ -15,6 +16,7 @@ class PersonalInformationCard extends StatelessWidget {
   final ValueChanged<String?> onGroupChanged;
 
   final File? selectedImage;
+  final String existingImagePath;
   final ValueChanged<File?> onImageChanged;
 
   final TextEditingController nameController;
@@ -28,6 +30,7 @@ class PersonalInformationCard extends StatelessWidget {
     required this.groupsList,
     required this.onGroupChanged,
     required this.selectedImage,
+    this.existingImagePath = '',
     required this.onImageChanged,
     required this.nameController,
     required this.phoneNumber1Controller,
@@ -60,6 +63,10 @@ class PersonalInformationCard extends StatelessWidget {
         ? selectedGroupId
         : null;
 
+    final existingImageProvider = selectedImage == null
+        ? LocalImageService.getImageProvider(existingImagePath)
+        : null;
+
     return Card(
       child: Padding(
         padding: REdgeInsets.all(16),
@@ -89,6 +96,7 @@ class PersonalInformationCard extends StatelessWidget {
             SizedBox(height: 20.h),
             Center(
               child: PersonImagePicker(
+                imageUrl: existingImagePath,
                 onImageChanged: onImageChanged,
                 radius: 48,
               ),

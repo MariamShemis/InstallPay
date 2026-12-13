@@ -1,12 +1,15 @@
+
 package com.example.smart_installment_management
 
 import android.content.Intent
+import android.database.Cursor
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import kotlin.Exception
+//import java.io.Exception
 
 class MainActivity : FlutterFragmentActivity() {
 
@@ -15,6 +18,7 @@ class MainActivity : FlutterFragmentActivity() {
             "com.example.smart_installment_management/local_backup"
 
         private const val REQUEST_DIRECTORY = 7441
+        private const val REQUEST_BACKUP_FILE = 7442
 
         private const val PREFS_NAME = "local_backup_preferences"
         private const val DIRECTORY_URI_KEY = "backup_directory_uri"
@@ -23,6 +27,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private var pendingDirectoryResult: MethodChannel.Result? = null
+    private var pendingBackupFileResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -50,6 +55,8 @@ class MainActivity : FlutterFragmentActivity() {
                 }
 
                 "readBackup" -> readBackup(result)
+
+                "pickBackupFile" -> pickBackupFile(result)
 
                 "getBackupInfo" -> getBackupInfo(result)
 
@@ -86,12 +93,53 @@ class MainActivity : FlutterFragmentActivity() {
             }
 
             startActivityForResult(intent, REQUEST_DIRECTORY)
-
         } catch (e: Exception) {
             pendingDirectoryResult = null
 
             result.error(
                 "DIRECTORY_PICKER_ERROR",
+                e.message,
+                null
+            )
+        }
+    }
+
+    private fun pickBackupFile(result: MethodChannel.Result) {
+        if (pendingBackupFileResult != null) {
+            result.error(
+                "REQUEST_IN_PROGRESS",
+                "A backup file selection is already in progress.",
+                null
+            )
+            return
+        }
+
+        pendingBackupFileResult = result
+
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf(
+                        "application/json",
+                        "text/plain",
+                        "application/octet-stream"
+                    )
+                )
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                )
+            }
+
+            startActivityForResult(intent, REQUEST_BACKUP_FILE)
+        } catch (e: Exception) {
+            pendingBackupFileResult = null
+
+            result.error(
+                "BACKUP_PICKER_ERROR",
                 e.message,
                 null
             )
@@ -106,8 +154,16 @@ class MainActivity : FlutterFragmentActivity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        if (requestCode != REQUEST_DIRECTORY) return
+        when (requestCode) {
+            REQUEST_DIRECTORY -> handleDirectoryResult(resultCode, data)
+            REQUEST_BACKUP_FILE -> handleBackupFileResult(resultCode, data)
+        }
+    }
 
+    private fun handleDirectoryResult(
+        resultCode: Int,
+        data: Intent?
+    ) {
         val result = pendingDirectoryResult
         pendingDirectoryResult = null
 
@@ -132,13 +188,93 @@ class MainActivity : FlutterFragmentActivity() {
                 .apply()
 
             result?.success(uri.toString())
-
         } catch (e: Exception) {
             result?.error(
                 "PERMISSION_ERROR",
                 e.message,
                 null
             )
+        }
+    }
+
+    private fun handleBackupFileResult(
+        resultCode: Int,
+        data: Intent?
+    ) {
+        val result = pendingBackupFileResult
+        pendingBackupFileResult = null
+
+        if (resultCode != RESULT_OK || data?.data == null) {
+            result?.success(null)
+            return
+        }
+
+        try {
+            val uri = data.data!!
+
+            val flags = data.flags and
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+
+            try {
+                contentResolver.takePersistableUriPermission(uri, flags)
+            } catch (_: Exception) {
+                // Some document providers do not support persistable permissions.
+            }
+
+            val fileName = getFileName(uri)
+
+            if (fileName != null &&
+                !fileName.lowercase().endsWith(".json")
+            ) {
+                throw Exception("Please select a JSON backup file.")
+            }
+
+            val inputStream = contentResolver.openInputStream(uri)
+                ?: throw Exception("Could not open the selected backup file.")
+
+            val content = inputStream.bufferedReader(
+                Charsets.UTF_8
+            ).use {
+                it.readText()
+            }
+
+            if (content.trim().isEmpty()) {
+                throw Exception("The selected backup file is empty.")
+            }
+
+            result?.success(content)
+        } catch (e: Exception) {
+            result?.error(
+                "BACKUP_IMPORT_ERROR",
+                e.message,
+                null
+            )
+        }
+    }
+
+    private fun getFileName(uri: Uri): String? {
+        var cursor: Cursor? = null
+
+        return try {
+            cursor = contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )
+
+            if (cursor != null && cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(
+                    OpenableColumns.DISPLAY_NAME
+                )
+
+                if (index >= 0) cursor.getString(index) else null
+            } else {
+                null
+            }
+        } finally {
+            cursor?.close()
         }
     }
 
@@ -198,7 +334,6 @@ class MainActivity : FlutterFragmentActivity() {
                     "lastModified" to file.lastModified()
                 )
             )
-
         } catch (e: Exception) {
             result.error(
                 "BACKUP_WRITE_ERROR",
@@ -223,7 +358,6 @@ class MainActivity : FlutterFragmentActivity() {
             }
 
             result.success(content)
-
         } catch (e: Exception) {
             result.error(
                 "BACKUP_READ_ERROR",
@@ -244,7 +378,6 @@ class MainActivity : FlutterFragmentActivity() {
                     "lastModified" to (file?.lastModified() ?: 0L)
                 )
             )
-
         } catch (e: Exception) {
             result.success(
                 mapOf(

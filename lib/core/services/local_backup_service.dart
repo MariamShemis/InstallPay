@@ -1,3 +1,4 @@
+
 import 'package:flutter/services.dart';
 
 class LocalBackupService {
@@ -16,18 +17,13 @@ class LocalBackupService {
       await _writeBackup(json);
       return true;
     } on PlatformException catch (e) {
-      if (!_needsDirectorySelection(e)) {
-        rethrow;
-      }
+      if (!_needsDirectorySelection(e)) rethrow;
 
       final selectedDirectory = await selectDirectory();
 
-      if (selectedDirectory == null) {
-        return false;
-      }
+      if (selectedDirectory == null) return false;
 
       await _writeBackup(json);
-
       return true;
     }
   }
@@ -36,6 +32,7 @@ class LocalBackupService {
     await _channel.invokeMethod('writeBackup', {'json': json});
   }
 
+  // قراءة النسخة المحفوظة في مجلد النسخ الاحتياطي المعتاد.
   static Future<String> readBackup() async {
     try {
       final result = await _channel.invokeMethod<String>('readBackup');
@@ -46,9 +43,7 @@ class LocalBackupService {
 
       return result;
     } on PlatformException catch (e) {
-      if (!_needsDirectorySelection(e)) {
-        rethrow;
-      }
+      if (!_needsDirectorySelection(e)) rethrow;
 
       final selectedDirectory = await selectDirectory();
 
@@ -66,23 +61,38 @@ class LocalBackupService {
     }
   }
 
+  // اختيار ملف نسخة احتياطية وصلك من جهاز آخر.
+  static Future<String?> pickBackupFile() async {
+    try {
+      final result = await _channel.invokeMethod<String>(
+        'pickBackupFile',
+      );
+
+      if (result == null) return null;
+
+      if (result.trim().isEmpty) {
+        throw Exception('The selected backup file is empty.');
+      }
+
+      return result;
+    } on PlatformException catch (e) {
+      throw Exception(
+        e.message ?? 'Could not read the selected backup file.',
+      );
+    }
+  }
+
   static Future<DateTime?> getLastBackupDate() async {
     try {
       final result = await _channel.invokeMapMethod<String, dynamic>(
         'getBackupInfo',
       );
-
-      if (result == null || result['exists'] != true) {
-        return null;
-      }
-
+      if (result == null || result['exists'] != true) return null;
       final lastModified = result['lastModified'];
-
-      if (lastModified is! num || lastModified <= 0) {
-        return null;
-      }
-
-      return DateTime.fromMillisecondsSinceEpoch(lastModified.toInt());
+      if (lastModified is! num || lastModified <= 0) return null;
+      return DateTime.fromMillisecondsSinceEpoch(
+        lastModified.toInt(),
+      );
     } catch (_) {
       return null;
     }

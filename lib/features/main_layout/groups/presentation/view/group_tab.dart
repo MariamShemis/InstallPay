@@ -24,6 +24,7 @@ class GroupTab extends StatefulWidget {
 class _GroupTabState extends State<GroupTab> {
   late final TextEditingController _searchController;
   late final GroupsCubit _groupsCubit;
+  late final ScrollController _groupsScrollController;
 
   String _selectedFilterKey = 'all';
 
@@ -31,12 +32,14 @@ class _GroupTabState extends State<GroupTab> {
   void initState() {
     super.initState();
     _searchController = TextEditingController();
+    _groupsScrollController = ScrollController();
     _groupsCubit = GroupsCubit()..loadGroups();
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _groupsScrollController.dispose();
     _groupsCubit.close();
     super.dispose();
   }
@@ -149,6 +152,11 @@ class _GroupTabState extends State<GroupTab> {
     final appLocalizations = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final currency = context.currencySymbol;
+    final isArabic = Directionality.of(context) == TextDirection.rtl;
+
+    final scrollbarColor = theme.brightness == Brightness.dark
+        ? ColorManager.darkAccentGreen
+        : ColorManager.primaryColor;
 
     return Scaffold(
       floatingActionButton: FloatingActionButton(
@@ -262,25 +270,52 @@ class _GroupTabState extends State<GroupTab> {
                                     style: theme.textTheme.bodyMedium,
                                   ),
                                 )
-                              : ListView.separated(
-                                  padding: REdgeInsets.only(bottom: 20),
-                                  itemCount: filteredGroups.length,
-                                  separatorBuilder: (_, __) =>
-                                      SizedBox(height: 14.h),
-                                  itemBuilder: (context, index) {
-                                    final group = filteredGroups[index];
-                                    return GroupCard(
-                                      group: group,
-                                      currency: currency,
-                                      onOpenSheetTap: () {
-                                        Navigator.pushNamed(
-                                          context,
-                                          AppRoutes.groupDetails,
-                                          arguments: group,
+                              : ScrollbarTheme(
+                                  data: ScrollbarThemeData(
+                                    thumbColor: WidgetStatePropertyAll(
+                                      scrollbarColor,
+                                    ),
+                                    thickness: WidgetStatePropertyAll(5.w),
+                                    radius: Radius.circular(8.r),
+                                    minThumbLength: 36.h,
+                                  ),
+                                  child: Scrollbar(
+                                    controller: _groupsScrollController,
+                                    thumbVisibility: true,
+                                    trackVisibility: true,
+                                    interactive: true,
+                                    // scrollbarOrientation: isArabic
+                                    //     ? ScrollbarOrientation.left
+                                    //     : ScrollbarOrientation.right,
+                                    scrollbarOrientation:
+                                        ScrollbarOrientation.right,
+                                    child: ListView.separated(
+                                      controller: _groupsScrollController,
+                                      padding: REdgeInsets.only(
+                                        bottom: 20,
+                                        left: 0,
+                                        right: 11,
+                                      ),
+                                      itemCount: filteredGroups.length,
+                                      separatorBuilder: (_, __) =>
+                                          SizedBox(height: 14.h),
+                                      itemBuilder: (context, index) {
+                                        final group = filteredGroups[index];
+
+                                        return GroupCard(
+                                          group: group,
+                                          currency: currency,
+                                          onOpenSheetTap: () {
+                                            Navigator.pushNamed(
+                                              context,
+                                              AppRoutes.groupDetails,
+                                              arguments: group,
+                                            );
+                                          },
                                         );
                                       },
-                                    );
-                                  },
+                                    ),
+                                  ),
                                 ),
                         ),
                       ],

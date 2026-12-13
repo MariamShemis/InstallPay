@@ -26,6 +26,7 @@ class CustomersTab extends StatefulWidget {
 class _CustomersTabState extends State<CustomersTab> {
   late final CustomersCubit _customersCubit;
   late final TextEditingController _searchController;
+  late final ScrollController _customersScrollController;
 
   List<String> getFilter(BuildContext context) {
     AppLocalizations l10n = AppLocalizations.of(context)!;
@@ -37,13 +38,27 @@ class _CustomersTabState extends State<CustomersTab> {
     super.initState();
     _customersCubit = CustomersCubit();
     _searchController = TextEditingController();
+    _customersScrollController = ScrollController();
+    _customersScrollController.addListener(_onCustomersScroll);
   }
 
   @override
   void dispose() {
+    _customersScrollController.removeListener(_onCustomersScroll);
     _searchController.dispose();
+    _customersScrollController.dispose();
     _customersCubit.close();
     super.dispose();
+  }
+
+  void _onCustomersScroll() {
+    if (!_customersScrollController.hasClients) return;
+
+    final position = _customersScrollController.position;
+
+    if (position.pixels >= position.maxScrollExtent - 300) {
+      _customersCubit.loadMoreCustomers();
+    }
   }
 
   Future<void> _showCustomersFilter(
@@ -184,14 +199,18 @@ class _CustomersTabState extends State<CustomersTab> {
     try {
       UiUtils.showLoading(context);
       await _customersCubit.archiveCustomer(customer);
+
       if (!mounted) return;
+
       UiUtils.hideLoading(context);
+
       UiUtils.showToast(
         isArabic ? 'تمت أرشفة العميل بنجاح' : 'Customer archived successfully',
         backgroundColor: Colors.green,
       );
     } catch (error) {
       if (!mounted) return;
+
       UiUtils.hideLoading(context);
 
       UiUtils.showError(
@@ -210,11 +229,20 @@ class _CustomersTabState extends State<CustomersTab> {
           final appLocalizations = AppLocalizations.of(context)!;
           final theme = Theme.of(context);
           final currency = context.currencySymbol;
+          final isArabic = Directionality.of(context) == TextDirection.rtl;
+
+          final scrollbarColor = theme.brightness == Brightness.dark
+              ? ColorManager.darkAccentGreen
+              : ColorManager.primaryColor;
 
           return Scaffold(
             floatingActionButton: FloatingActionButton(
               onPressed: () async {
                 await Navigator.pushNamed(context, AppRoutes.addNewCustomer);
+
+                if (!mounted) return;
+
+                await _customersCubit.refreshFromLocal();
               },
               child: Icon(Icons.add, color: ColorManager.white, size: 28.r),
             ),
@@ -238,11 +266,7 @@ class _CustomersTabState extends State<CustomersTab> {
                         Row(
                           children: [
                             IconButton(
-                              tooltip:
-                                  Localizations.localeOf(
-                                        context,
-                                      ).languageCode ==
-                                      'ar'
+                              tooltip: isArabic
                                   ? 'أرشيف العملاء'
                                   : 'Archived Customers',
                               onPressed: () {
@@ -373,41 +397,102 @@ class _CustomersTabState extends State<CustomersTab> {
                                   ),
                                 ),
                               )
-                            : ListView.separated(
-                                padding: REdgeInsets.only(bottom: 20),
-                                itemCount: state.customers.length,
-                                separatorBuilder: (context, index) {
-                                  return SizedBox(height: 12.h);
-                                },
-                                itemBuilder: (context, index) {
-                                  final CustomerModel customer =
-                                      state.customers[index];
+                            : ScrollbarTheme(
+                                data: ScrollbarThemeData(
+                                  thumbColor: WidgetStatePropertyAll(
+                                    scrollbarColor,
+                                  ),
+                                  thickness: WidgetStatePropertyAll(5.w),
+                                  radius: Radius.circular(8.r),
+                                  minThumbLength: 36.h,
+                                ),
+                                child: Scrollbar(
+                                  controller: _customersScrollController,
+                                  thumbVisibility: true,
+                                  trackVisibility: true,
+                                  interactive: true,
+                                  // scrollbarOrientation: isArabic
+                                  //     ? ScrollbarOrientation.left
+                                  //     : ScrollbarOrientation.right,
+                                  scrollbarOrientation: ScrollbarOrientation.right,
+                                  child: ListView.separated(
+                                    controller: _customersScrollController,
+                                    padding: REdgeInsets.only(
+                                      bottom: 20,
+                                      left: 0,
+                                      right: 11,
+                                    ),
+                                    itemCount:
+                                        state.customers.length +
+                                        (state.isLoadingMore ? 1 : 0),
+                                    separatorBuilder: (context, index) {
+                                      return SizedBox(height: 12.h);
+                                    },
+                                    itemBuilder: (context, index) {
+                                      if (index >= state.customers.length) {
+                                        return Padding(
+                                          padding: REdgeInsets.symmetric(
+                                            vertical: 16,
+                                          ),
+                                          child: const Center(
+                                            child: CircularProgressIndicator(),
+                                          ),
+                                        );
+                                      }
 
-                                  return CustomerCard(
-                                    customer: customer,
-                                    currency: currency,
-                                    onViewDetails: () {
-                                      Navigator.pushNamed(
-                                        context,
-                                        AppRoutes.customerDetails,
-                                        arguments: customer,
+                                      final customer = state.customers[index];
+
+                                      return CustomerCard(
+                                        customer: customer,
+                                        currency: currency,
+                                        onViewDetails: () async {
+                                          final changed =
+                                              await Navigator.pushNamed<bool>(
+                                                context,
+                                                AppRoutes.customerDetails,
+                                                arguments: customer,
+                                              );
+                                          if (!mounted || changed != true)
+                                            return;
+                                          await _customersCubit
+                                              .refreshFromLocal();
+                                        },
+                                        onPayInstallment: () async {
+                                          final updatedCustomer =
+                                              await Navigator.pushNamed<
+                                                CustomerModel?
+                                              >(
+                                                context,
+                                                AppRoutes.payInstallment,
+                                                arguments: customer,
+                                              );
+
+                                          if (!mounted ||
+                                              updatedCustomer == null)
+                                            return;
+
+                                          await _customersCubit
+                                              .refreshFromLocal();
+
+                                          if (!mounted) return;
+
+                                          if (_customersScrollController
+                                              .hasClients) {
+                                            _customersScrollController.jumpTo(
+                                              0,
+                                            );
+                                          }
+                                        },
+                                        onArchive: () {
+                                          _showArchiveConfirmation(
+                                            context,
+                                            customer,
+                                          );
+                                        },
                                       );
                                     },
-                                    onPayInstallment: () {
-                                      Navigator.pushNamed(
-                                        context,
-                                        AppRoutes.payInstallment,
-                                        arguments: customer,
-                                      );
-                                    },
-                                    onArchive: () {
-                                      _showArchiveConfirmation(
-                                        context,
-                                        customer,
-                                      );
-                                    },
-                                  );
-                                },
+                                  ),
+                                ),
                               ),
                       ),
                     ],
